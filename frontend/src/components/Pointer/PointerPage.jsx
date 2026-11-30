@@ -89,6 +89,17 @@ const normalizeTimeframe = (tf) => {
   return tf.charAt(0).toUpperCase() + tf.slice(1).toLowerCase();
 };
 
+const getPointerBadgeColorClass = (type) => {
+  if (!type || type === "FALSE" || type === "—") return "false-badge";
+  const u = String(type).toUpperCase();
+  if (u.includes("TABLE TENNIS")) return "blue";
+  if (u.includes("TABLE TOP")) return "purple";
+  if (u.includes("UPWARD ROTATION")) return "cyan";
+  if (u.includes("RISING JACK") || u.includes("BUYING")) return "orange";
+  if (u.includes("FALLING DUCK") || u.includes("SELLING")) return "amber";
+  return "orange";
+};
+
 const createDefaultPointerPages = (
   baseOpen = 962.0,
   baseHigh = 1163.0,
@@ -522,7 +533,7 @@ export default function PointerPage({ initialData, onBack, previousTab = "report
         <div className="pointer-type-title-group">
           <span className="pointer-type-dot"></span>
           <span className="pointer-type-label">Identified Pointer Type:</span>
-          <span className={`pointer-type-badge ${pointerType === "FALSE" ? "false-badge" : ""}`}>
+          <span className={`pointer-type-badge ${getPointerBadgeColorClass(pointerType)}`}>
             {pointerType}
           </span>
         </div>

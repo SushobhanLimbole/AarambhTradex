@@ -34,6 +34,7 @@ const HTF_MAP = {
   Weekly: "Monthly",
   Monthly: "Yearly",
   Yearly: "5-Yearly",
+  "5-Yearly": "5-Yearly",
 };
 
 // In-memory cache for rapid response
@@ -218,7 +219,7 @@ export const getDdReport = async (req, res, next) => {
     } = req.query;
 
     const normTf = String(timeframe).trim();
-    const effectiveTf = ["Daily", "Weekly", "Monthly", "Yearly"].includes(normTf) ? normTf : "Daily";
+    const effectiveTf = ["Daily", "Weekly", "Monthly", "Yearly", "5-Yearly"].includes(normTf) ? normTf : "Daily";
     const higherTf = HTF_MAP[effectiveTf] || "Weekly";
 
     const tableName = resolveMarketTable(exchange, indice);
@@ -284,6 +285,7 @@ export const getDdReport = async (req, res, next) => {
       if (effectiveTf === "Weekly") intervalSql = "INTERVAL 2 YEAR";
       if (effectiveTf === "Monthly") intervalSql = "INTERVAL 5 YEAR";
       if (effectiveTf === "Yearly") intervalSql = "INTERVAL 15 YEAR";
+      if (effectiveTf === "5-Yearly") intervalSql = "INTERVAL 35 YEAR";
 
       // 3. Query historical candles window with direct date selection & indexing
       let query = "";

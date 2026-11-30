@@ -4,8 +4,9 @@ import cbReportService from "../../services/cbReportService.js";
 import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
+import { getConditionalActionDate } from "../../utils/dateUtils.js";
 
-const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly"];
+const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
 // Preset indices matching screenshot with exact formatting
 const PRESET_INDICES = [
@@ -41,7 +42,7 @@ export default function CbReportPage({ onOpenStrategy, onOpenPointer, onOpenStoc
   const [exchange, setExchange] = useState("NSE");
   const [indexVal, setIndexVal] = useState("ALL");
   const [timeframe, setTimeframe] = useState("Daily");
-  const [actionDate, setActionDate] = useState("");
+  const [actionDate, setActionDate] = useState(() => getConditionalActionDate());
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("date"); // 'sr' | 'date' | 'ticker'
   const [sortOrder, setSortOrder] = useState("desc");

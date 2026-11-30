@@ -70,7 +70,57 @@ const getTodayDateStr = () => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selectedStockParams, onBackToSymbols }) {
+const matchesTimeframeBucket = (rowDateStr, targetDateStr, tf) => {
+  if (!rowDateStr || !targetDateStr) return false;
+  const d1 = new Date(rowDateStr);
+  const d2 = new Date(targetDateStr);
+  if (isNaN(d1.getTime()) || isNaN(d2.getTime())) {
+    return String(rowDateStr).slice(0, 10) === String(targetDateStr).slice(0, 10);
+  }
+
+  const y1 = d1.getUTCFullYear();
+  const m1 = d1.getUTCMonth();
+  const y2 = d2.getUTCFullYear();
+  const m2 = d2.getUTCMonth();
+
+  const normTf = String(tf || "Daily").trim().toLowerCase();
+
+  switch (normTf) {
+    case "weekly": {
+      const getIsoWeekYear = (d) => {
+        const date = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+        date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+        const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+        const weekNo = Math.ceil(((date - yearStart) / 86400000 + 1) / 7);
+        return `${date.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+      };
+      return getIsoWeekYear(d1) === getIsoWeekYear(d2);
+    }
+    case "monthly": {
+      return y1 === y2 && m1 === m2;
+    }
+    case "quarterly": {
+      return y1 === y2 && Math.floor(m1 / 3) === Math.floor(m2 / 3);
+    }
+    case "half-yearly":
+    case "halfyearly": {
+      return y1 === y2 && (m1 < 6 ? 1 : 2) === (m2 < 6 ? 1 : 2);
+    }
+    case "yearly": {
+      return y1 === y2;
+    }
+    case "5-yearly":
+    case "5yearly": {
+      return Math.floor(y1 / 5) * 5 === Math.floor(y2 / 5) * 5;
+    }
+    case "daily":
+    default: {
+      return d1.toISOString().slice(0, 10) === d2.toISOString().slice(0, 10);
+    }
+  }
+};
+
+export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selectedStockParams, onBackToSymbols, onUpdateParams }) {
   const todayStr = useMemo(() => getTodayDateStr(), []);
 
   // Filter States
@@ -89,9 +139,17 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
     }
   });
 
-  // Sync state and automatically fetch data if selectedStockParams prop changes
+  const prevNavIdRef = useRef(selectedStockParams?.navId || null);
+
+  // Sync state and automatically fetch data if selectedStockParams prop changes from external navigation
   useEffect(() => {
     if (selectedStockParams?.symbol) {
+      const currentNavId = selectedStockParams.navId;
+      if (currentNavId && prevNavIdRef.current === currentNavId) {
+        return;
+      }
+      prevNavIdRef.current = currentNavId || `${selectedStockParams.symbol}_${selectedStockParams.timeframe}_${selectedStockParams.fromDate}_${selectedStockParams.toDate}`;
+
       const sym = selectedStockParams.symbol;
       const ex = selectedStockParams.exchange || "ALL";
       const ind = selectedStockParams.indice || "ALL";
@@ -136,6 +194,19 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
       fetchForIncoming();
     }
   }, [selectedStockParams, todayStr]);
+
+  // Keep parent MainLayout synchronized with latest filter settings
+  useEffect(() => {
+    onUpdateParams?.({
+      symbol: ticker,
+      exchange,
+      indice: indexVal,
+      fromDate,
+      toDate,
+      timeframe,
+      highlightDate,
+    });
+  }, [ticker, exchange, indexVal, fromDate, toDate, timeframe, highlightDate, onUpdateParams]);
 
   // Metadata loaded from /api/symbols/meta
   const [availableExchanges, setAvailableExchanges] = useState(["NSE", "BSE"]);
@@ -621,17 +692,14 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
   const isRowHighlighted = useCallback((row) => {
     if (!highlightDate) return false;
     const cleanTarget = String(highlightDate).trim().slice(0, 10);
-    if (row.rawDate && String(row.rawDate).slice(0, 10) === cleanTarget) return true;
+    const rowDateStr = row.rawDate || row.date;
+    if (!rowDateStr) return false;
+
+    if (String(rowDateStr).slice(0, 10) === cleanTarget) return true;
     if (row.date && String(row.date).includes(cleanTarget)) return true;
-    try {
-      const d1 = new Date(row.rawDate || row.date);
-      const d2 = new Date(cleanTarget);
-      if (!isNaN(d1.getTime()) && !isNaN(d2.getTime())) {
-        return d1.toISOString().slice(0, 10) === d2.toISOString().slice(0, 10);
-      }
-    } catch (_) {}
-    return false;
-  }, [highlightDate]);
+
+    return matchesTimeframeBucket(rowDateStr, cleanTarget, timeframe);
+  }, [highlightDate, timeframe]);
 
   // Auto-scroll table to the highlighted row (or the last row if no highlight) when records load
   useEffect(() => {
@@ -976,10 +1044,10 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
                 {visibleCols.avg && <th>AVG</th>}
                 {visibleCols.range && <th>RANGE</th>}
                 {visibleCols.status && <th>STATUS</th>}
-                {visibleCols.pointer && <th>POINTER</th>}
                 {visibleCols.virgin && <th title="VIRGIN: HIGHER = Low > Prev.Day Avg | LOWER = High < Prev.Day Avg">VIRGIN</th>}
                 {visibleCols.zone && <th title="ZONE: GREEN = Close > Prev.Close & Prev.Avg | RED = Close < Prev.Close & Prev.Avg">ZONE</th>}
                 {visibleCols.closure && <th title="CLOSURE: HIGH = Close > Prev.High | LOW = Close < Prev.Low">CLOSURE</th>}
+                {visibleCols.pointer && <th>POINTER</th>}
                 {visibleCols.floor && <th title="FLOOR: Prev. Period Low">FLOOR</th>}
                 {visibleCols.ceiling && <th title="CEILING PRICE: Prev. Period High">CEILING PRICE</th>}
               </tr>
@@ -1053,20 +1121,6 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
                           ) : null}
                         </td>
                       )}
-                      {visibleCols.pointer && (
-                        <td>
-                          <span
-                            className={`pointer-tag ${pInfo.type || row.pointerType || "orange"}`}
-                            style={{ cursor: "pointer" }}
-                            onClick={() => handleOpenRowDetails(row)}
-                            title={`Click to view Strategy Decision Matrix (${pInfo.name || row.pointer})`}
-                          >
-                            <span className="pointer-code">{pInfo.code}</span>
-                            {pInfo.name && <span className="pointer-name">{pInfo.name}</span>}
-                            <span className="pointer-arrow">↗</span>
-                          </span>
-                        </td>
-                      )}
                       {visibleCols.virgin && (
                         <td>
                           {row.virgin ? (
@@ -1092,6 +1146,20 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
                               {row.closure}
                             </span>
                           ) : null}
+                        </td>
+                      )}
+                      {visibleCols.pointer && (
+                        <td>
+                          <span
+                            className={`pointer-tag ${pInfo.type || row.pointerType || "orange"}`}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => handleOpenRowDetails(row)}
+                            title={`Click to view Strategy Decision Matrix (${pInfo.name || row.pointer})`}
+                          >
+                            <span className="pointer-code">{pInfo.code}</span>
+                            {pInfo.name && <span className="pointer-name">{pInfo.name}</span>}
+                            <span className="pointer-arrow">↗</span>
+                          </span>
                         </td>
                       )}
                       {visibleCols.floor && (

@@ -94,6 +94,17 @@ const normalizeTimeframe = (tf) => {
   return tf.charAt(0).toUpperCase() + tf.slice(1).toLowerCase();
 };
 
+const getPointerBadgeColorClass = (type) => {
+  if (!type || type === "FALSE" || type === "—") return "false-badge";
+  const u = String(type).toUpperCase();
+  if (u.includes("TABLE TENNIS")) return "blue";
+  if (u.includes("TABLE TOP")) return "purple";
+  if (u.includes("UPWARD ROTATION")) return "cyan";
+  if (u.includes("RISING JACK") || u.includes("BUYING")) return "orange";
+  if (u.includes("FALLING DUCK") || u.includes("SELLING")) return "amber";
+  return "orange";
+};
+
 const createDefaultStrategyPages = (
   baseOpen = 886.75,
   baseHigh = 892.20,
@@ -684,7 +695,7 @@ export default function StrategyPage({ initialData, onBack, previousTab = "scree
         <div className="pointer-type-title-group">
           <span className="pointer-type-dot"></span>
           <span className="pointer-type-label">Identified Pointer Type:</span>
-          <span className={`pointer-type-badge ${strategyApiData?.conditions?.scenario === "FALSE" ? "false-badge" : ""}`}>
+          <span className={`pointer-type-badge ${getPointerBadgeColorClass(strategyApiData?.conditions?.scenario)}`}>
             {strategyApiData?.conditions?.scenario || "FALSE"}
           </span>
         </div>

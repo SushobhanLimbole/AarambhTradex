@@ -24,10 +24,53 @@ const getNextHigherTimeframe = (tf) => {
   if (norm === "daily") return "Weekly";
   if (norm === "weekly") return "Monthly";
   if (norm === "monthly") return "Quarterly";
-  if (norm === "quarterly") return "Yearly";
+  if (norm === "quarterly") return "Half-Yearly";
+  if (norm === "half-yearly" || norm === "halfyearly") return "Yearly";
   if (norm === "yearly") return "5-Yearly";
+  if (norm === "5-yearly" || norm === "5yearly") return "5-Yearly";
   return "Weekly";
 };
+
+const getPointerTimeframe = (tf) => {
+  const norm = String(tf || "Daily").trim().toLowerCase();
+  if (norm === "daily") return "Monthly";
+  if (norm === "weekly") return "Monthly";
+  if (norm === "monthly") return "Yearly";
+  if (norm === "quarterly") return "Half-Yearly";
+  if (norm === "half-yearly" || norm === "halfyearly") return "Yearly";
+  if (norm === "yearly") return "5-Yearly";
+  if (norm === "5-yearly" || norm === "5yearly") return "5-Yearly";
+  return "Monthly";
+};
+
+const getPeriodBucketLabel = (dateStr, tf) => {
+  if (!dateStr) return "";
+  const [yearStr, monthStr] = String(dateStr).slice(0, 10).split("-");
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10);
+  switch (tf) {
+    case "Monthly":
+      return `${yearStr}-${String(month).padStart(2, "0")}`;
+    case "Quarterly": {
+      const q = Math.floor((month - 1) / 3) + 1;
+      return `${yearStr} Q${q}`;
+    }
+    case "Half-Yearly":
+      return `${yearStr} ${month <= 6 ? "H1" : "H2"}`;
+    case "Yearly":
+      return `${yearStr}`;
+    case "5-Yearly": {
+      const startFive = Math.floor(year / 5) * 5;
+      return `${startFive}-${startFive + 4}`;
+    }
+    default:
+      return String(dateStr).slice(0, 7);
+  }
+};
+
+// In-memory cache for trend report responses (3 min TTL)
+const trendCache = new Map();
+const TREND_CACHE_TTL_MS = 3 * 60 * 1000;
 
 const formatDateOutput = (dStr) => {
   if (!dStr) return "—";
@@ -247,6 +290,13 @@ export const getNewTrendReport = async (req, res, next) => {
     }
     const targetDateStr = targetDate ? (typeof targetDate === "string" ? targetDate.slice(0, 10) : new Date(targetDate).toISOString().slice(0, 10)) : null;
 
+    // Check response cache
+    const cacheKey = `${exchange}_${indice}_${timeframe}_${targetDateStr || "latest"}_${mode}_${limit}`;
+    const cached = trendCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < TREND_CACHE_TTL_MS) {
+      return res.status(200).json(cached.payload);
+    }
+
     // 2. Fetch distinct symbols matching exchange & index
     const symbolRows = await getFilteredSymbols({ exchange, indice });
 
@@ -256,31 +306,46 @@ export const getNewTrendReport = async (req, res, next) => {
         count: 0,
         actionDate: targetDateStr,
         timeframe,
+        pointerTimeframe: getPointerTimeframe(timeframe),
         data: [],
       });
     }
 
     const matchedSymbols = symbolRows.map((r) => r.symbol);
+    const matchedSymbolsSet = new Set(matchedSymbols);
     const symbolExchangeMap = new Map();
     symbolRows.forEach((r) => {
       symbolExchangeMap.set(r.symbol, r.exchange || exchange || "NSE");
     });
 
-    // 3. Query historical records for matched symbols (up to past 400 days to calculate trend & monthly pointer)
-    const placeholders = matchedSymbols.map(() => "?").join(",");
-    let dateCondition = "";
-    const queryParams = [...matchedSymbols];
+    // 3. Query historical records for matched symbols with timeframe-appropriate lookback
+    const tfNorm = String(timeframe || "Daily").trim().toLowerCase();
+    let intervalSql = "INTERVAL 400 DAY";
+    if (tfNorm === "weekly") intervalSql = "INTERVAL 2 YEAR";
+    else if (tfNorm === "monthly") intervalSql = "INTERVAL 6 YEAR";
+    else if (tfNorm === "quarterly") intervalSql = "INTERVAL 6 YEAR";
+    else if (tfNorm === "half-yearly" || tfNorm === "halfyearly") intervalSql = "INTERVAL 10 YEAR";
+    else if (tfNorm === "yearly") intervalSql = "INTERVAL 25 YEAR";
+    else if (tfNorm === "5-yearly" || tfNorm === "5yearly") intervalSql = "INTERVAL 35 YEAR";
+
+    const isFilteredSubset = matchedSymbols.length < 1500;
+    const queryParams = [];
+    const whereParts = [];
+
+    if (isFilteredSubset) {
+      whereParts.push(`\`symbol\` IN (${matchedSymbols.map(() => "?").join(",")})`);
+      queryParams.push(...matchedSymbols);
+    }
 
     if (targetDateStr) {
-      dateCondition = "AND `date` >= DATE_SUB(?, INTERVAL 400 DAY) AND `date` <= ?";
+      whereParts.push(`\`date\` >= DATE_SUB(?, ${intervalSql}) AND \`date\` <= ?`);
       queryParams.push(targetDateStr, targetDateStr);
     }
 
     const candlesQuery = `
       SELECT \`id\`, \`symbol\`, \`date\`, \`open\`, \`high\`, \`low\`, \`close\`, \`volume\`
       FROM \`${tableName}\`
-      WHERE \`symbol\` IN (${placeholders})
-      ${dateCondition}
+      ${whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : ""}
       ORDER BY \`symbol\` ASC, \`date\` ASC
     `;
 
@@ -289,6 +354,7 @@ export const getNewTrendReport = async (req, res, next) => {
     // Group rows by symbol
     const candlesBySymbol = new Map();
     for (const row of allCandleRows) {
+      if (!matchedSymbolsSet.has(row.symbol)) continue;
       if (!candlesBySymbol.has(row.symbol)) {
         candlesBySymbol.set(row.symbol, []);
       }
@@ -296,6 +362,7 @@ export const getNewTrendReport = async (req, res, next) => {
     }
 
     const htfTimeframe = getNextHigherTimeframe(timeframe);
+    const pointerTf = getPointerTimeframe(timeframe);
     const results = [];
 
     for (const sym of matchedSymbols) {
@@ -331,19 +398,21 @@ export const getNewTrendReport = async (req, res, next) => {
       }
 
       // -------------------------------------------------------------
-      // Calculate Monthly Pointer & YGR Comparison for Entire Previous Month
+      // Calculate Pointer & YGR Comparison for Previous Completed Period of pointerTf:
+      // Daily -> Monthly, Weekly -> Monthly, Monthly -> Yearly,
+      // Quarterly -> Half-Yearly, Half-Yearly -> Yearly, Yearly -> 5-Yearly
       // -------------------------------------------------------------
-      const monthlyCandles = StockDataModel.resampleCandles(symDaily, "Monthly");
-      let prevMonthCandle = null;
-      if (monthlyCandles && monthlyCandles.length > 0) {
-        const lastMonthBucket = monthlyCandles[monthlyCandles.length - 1].period;
-        const currentMonthBucket = lastDateStr.slice(0, 7); // e.g. "2026-09"
-        if (lastMonthBucket === currentMonthBucket && monthlyCandles.length >= 2) {
-          prevMonthCandle = monthlyCandles[monthlyCandles.length - 2];
-        } else if (lastMonthBucket !== currentMonthBucket) {
-          prevMonthCandle = monthlyCandles[monthlyCandles.length - 1];
+      const pointerCandles = StockDataModel.resampleCandles(symDaily, pointerTf);
+      let prevPointerCandle = null;
+      if (pointerCandles && pointerCandles.length > 0) {
+        const lastBucket = pointerCandles[pointerCandles.length - 1].period;
+        const currentBucket = getPeriodBucketLabel(lastDateStr, pointerTf);
+        if (lastBucket === currentBucket && pointerCandles.length >= 2) {
+          prevPointerCandle = pointerCandles[pointerCandles.length - 2];
+        } else if (lastBucket !== currentBucket) {
+          prevPointerCandle = pointerCandles[pointerCandles.length - 1];
         } else {
-          prevMonthCandle = monthlyCandles[0];
+          prevPointerCandle = pointerCandles[0];
         }
       }
 
@@ -351,16 +420,16 @@ export const getNewTrendReport = async (req, res, next) => {
       let pointerDate = "—";
       let ygr = [];
 
-      if (prevMonthCandle) {
-        const monthlyStrategyData = calculateStrategyData(prevMonthCandle);
-        const scenario = monthlyStrategyData.conditions?.scenario;
+      if (prevPointerCandle) {
+        const pointerStrategyData = calculateStrategyData(prevPointerCandle);
+        const scenario = pointerStrategyData.conditions?.scenario;
         if (scenario && scenario !== "FALSE") {
           pointer = scenario;
         }
-        pointerDate = formatDateOutput(prevMonthCandle.date || prevMonthCandle.endDate);
+        pointerDate = formatDateOutput(prevPointerCandle.date || prevPointerCandle.endDate);
 
-        // Calculate YGR comparison: Compare today's CMP close against previous month's YGR triggers
-        const ygrTriggers = getYgrTriggersForScenario(pointer, monthlyStrategyData.triggers);
+        // Calculate YGR comparison: Compare today's CMP close against previous period's YGR triggers
+        const ygrTriggers = getYgrTriggersForScenario(pointer, pointerStrategyData.triggers);
         ygr = ygrTriggers.map((t) => {
           const triggerPrice = Number(t.triggerPrice) || 0;
           const diffPct = triggerPrice > 0
@@ -408,16 +477,25 @@ export const getNewTrendReport = async (req, res, next) => {
       return a.symbol.localeCompare(b.symbol);
     });
 
-    return res.status(200).json({
+    const payload = {
       success: true,
       count: results.length,
       actionDate: formatDateOutput(targetDateStr),
       rawActionDate: targetDateStr,
       timeframe,
       higherTimeframe: htfTimeframe,
+      pointerTimeframe: pointerTf,
       mode,
       data: results,
-    });
+    };
+
+    trendCache.set(cacheKey, { payload, timestamp: Date.now() });
+    if (trendCache.size > 50) {
+      const oldestKey = trendCache.keys().next().value;
+      trendCache.delete(oldestKey);
+    }
+
+    return res.status(200).json(payload);
   } catch (error) {
     next(error);
   }

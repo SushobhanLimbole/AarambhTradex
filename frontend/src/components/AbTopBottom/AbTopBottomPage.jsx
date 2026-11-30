@@ -7,7 +7,7 @@ import { getConditionalActionDate } from "../../utils/dateUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
 
-const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly"];
+const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
 // Preset indices matching system standard
 const PRESET_INDICES = [
