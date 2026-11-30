@@ -18,6 +18,7 @@ import StrategyAccessRequestsPage from "../Admin/StrategyAccessRequestsPage";
 import DataSyncPage from "../Admin/DataSyncPage";
 import AdminPage from "../Admin/AdminPage";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
+import { normalizeTimeframe } from "../../utils/navigationUtils.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 
 export default function MainLayout() {
@@ -48,7 +49,7 @@ export default function MainLayout() {
         const toDate = urlParams.get("toDate") || formatDate(now);
         const exchange = urlParams.get("exchange") || "ALL";
         const indice = urlParams.get("indice") || "ALL";
-        const timeframe = urlParams.get("timeframe") || "Daily";
+        const timeframe = normalizeTimeframe(urlParams.get("timeframe") || "Daily");
         const highlightDate = urlParams.get("highlightDate") || urlParams.get("date") || "";
 
         return {
@@ -61,6 +62,7 @@ export default function MainLayout() {
             toDate,
             timeframe,
             highlightDate,
+            navId: Date.now(),
           },
         };
       }
@@ -167,6 +169,7 @@ export default function MainLayout() {
       fromDate: formatDate(sixMonthsAgo),
       toDate: formatDate(now),
       timeframe: "Daily",
+      navId: Date.now(),
     };
 
     setSelectedStockParams(params);
@@ -231,9 +234,16 @@ export default function MainLayout() {
 
   const handleSelectSymbolFromScreener = (stockParams) => {
     if (!stockParams?.symbol) return;
+    const tf = normalizeTimeframe(stockParams.timeframe || "Daily");
     const now = new Date();
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+    const startD = new Date(now);
+    if (tf === "Weekly") startD.setMonth(startD.getMonth() - 18);
+    else if (tf === "Monthly") startD.setFullYear(startD.getFullYear() - 3);
+    else if (tf === "Quarterly") startD.setFullYear(startD.getFullYear() - 5);
+    else if (tf === "Half-Yearly") startD.setFullYear(startD.getFullYear() - 8);
+    else if (tf === "Yearly") startD.setFullYear(startD.getFullYear() - 15);
+    else if (tf === "5-Yearly") startD.setFullYear(startD.getFullYear() - 25);
+    else startD.setMonth(startD.getMonth() - 6);
 
     const formatDate = (d) => {
       const yyyy = d.getFullYear();
@@ -246,9 +256,11 @@ export default function MainLayout() {
       symbol: stockParams.symbol,
       exchange: stockParams.exchange || "ALL",
       indice: stockParams.indice || "ALL",
-      fromDate: formatDate(sixMonthsAgo),
-      toDate: formatDate(now),
-      timeframe: stockParams.timeframe || "Daily",
+      fromDate: stockParams.fromDate || formatDate(startD),
+      toDate: stockParams.toDate || formatDate(now),
+      timeframe: tf,
+      highlightDate: stockParams.highlightDate || stockParams.date || "",
+      navId: Date.now(),
     });
     setTabHistory((prev) => [...prev, "reports"]);
     setActiveTab("reports");
@@ -256,6 +268,14 @@ export default function MainLayout() {
       window.history.pushState({ tab: "reports" }, "", "#reports");
     } catch (_) {}
   };
+
+  const handleUpdateStockAnalyticsParams = React.useCallback((updatedParams) => {
+    if (!updatedParams) return;
+    setSelectedStockParams((prev) => ({
+      ...prev,
+      ...updatedParams,
+    }));
+  }, []);
 
   const isReportsTab = activeTab === "reports";
 
@@ -285,14 +305,22 @@ export default function MainLayout() {
         {activeTab === "symbols" && (
           <SymbolsPage onSelectSymbol={handleSelectSymbolFromDirectory} />
         )}
-        {activeTab === "reports" && (
+        <div
+          style={{
+            display: activeTab === "reports" ? "flex" : "none",
+            flex: 1,
+            flexDirection: "column",
+            minHeight: 0,
+          }}
+        >
           <StockAnalytics
             selectedStockParams={selectedStockParams}
             onBackToSymbols={() => handleTabChange("symbols")}
             onOpenPointer={(row) => handleOpenPointerOrStrategy(row, "reports")}
             onOpenStrategy={(row) => handleOpenPointerOrStrategy(row, "reports")}
+            onUpdateParams={handleUpdateStockAnalyticsParams}
           />
-        )}
+        </div>
         {activeTab === "trend-report" && (
           <NewTrendReportPage
             onBack={handleBack}

@@ -99,6 +99,16 @@ function isPeriodCompleted(bar, timeframe, actionDateStr) {
       const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
       return tomorrow.getUTCMonth() !== month - 1 || actionDateStr > (bar.endDate || bar.date);
     }
+    case "Quarterly": {
+      const qMonth = month % 3;
+      const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
+      return (qMonth === 0 && tomorrow.getUTCMonth() !== month - 1) || actionDateStr > (bar.endDate || bar.date);
+    }
+    case "Half-Yearly": {
+      const isLastMonth = month === 6 || month === 12;
+      const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
+      return (isLastMonth && tomorrow.getUTCMonth() !== month - 1) || actionDateStr > (bar.endDate || bar.date);
+    }
     case "Yearly": {
       // Completed if Dec 31 or tomorrow is new year
       const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
@@ -120,6 +130,10 @@ function isPeriodCompleted(bar, timeframe, actionDateStr) {
   }
 }
 
+// In-memory cache for pointer report responses (3 min TTL)
+const pointerCache = new Map();
+const POINTER_CACHE_TTL_MS = 3 * 60 * 1000;
+
 /**
  * GET or POST /api/reports/pointer-report
  * Computes Pointer Report with timeframe aggregation & completion logic
@@ -135,7 +149,7 @@ export const getPointerReport = async (req, res, next) => {
     } = { ...req.query, ...req.body };
 
     const normTf = String(timeframe || "Daily").trim();
-    const effectiveTf = ["Daily", "Weekly", "Monthly", "Yearly", "5-Yearly"].includes(normTf)
+    const effectiveTf = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"].includes(normTf)
       ? normTf
       : "Daily";
 
@@ -148,6 +162,13 @@ export const getPointerReport = async (req, res, next) => {
       targetDateStr = latestRow[0]?.maxDate
         ? new Date(latestRow[0].maxDate).toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10);
+    }
+
+    // Check response cache
+    const cacheKey = `${exchange}_${indice}_${effectiveTf}_${targetDateStr}`;
+    const cached = pointerCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < POINTER_CACHE_TTL_MS) {
+      return res.status(200).json(cached.payload);
     }
 
     // 2. Fetch matched symbols based on exchange and indice
@@ -173,30 +194,62 @@ export const getPointerReport = async (req, res, next) => {
     }
 
     const symbolNames = symbolsList.map((s) => s.symbol);
+    const symbolNamesSet = new Set(symbolNames);
 
-    // 3. Determine candle lookback window
-    // For Daily: 60 days
-    // For Weekly: 2 years
-    // For Monthly: 5 years
-    // For Yearly: 20 years
-    // For 5-Yearly: 30 years
-    let intervalSql = "INTERVAL 90 DAY";
-    if (effectiveTf === "Weekly") intervalSql = "INTERVAL 2 YEAR";
-    else if (effectiveTf === "Monthly") intervalSql = "INTERVAL 6 YEAR";
-    else if (effectiveTf === "Yearly") intervalSql = "INTERVAL 25 YEAR";
-    else if (effectiveTf === "5-Yearly") intervalSql = "INTERVAL 35 YEAR";
+    // 3. Determine candle lookback window (optimized to avoid excessive memory & timeouts)
+    let intervalSql = "INTERVAL 60 DAY";
+    if (effectiveTf === "Weekly") intervalSql = "INTERVAL 120 DAY";
+    else if (effectiveTf === "Monthly") intervalSql = "INTERVAL 1 YEAR";
+    else if (effectiveTf === "Quarterly") intervalSql = "INTERVAL 2 YEAR";
+    else if (effectiveTf === "Half-Yearly") intervalSql = "INTERVAL 3 YEAR";
+    else if (effectiveTf === "Yearly") intervalSql = "INTERVAL 3 YEAR";
+    else if (effectiveTf === "5-Yearly") intervalSql = "INTERVAL 11 YEAR";
 
-    // Query historical candles for matched symbols up to targetDateStr
-    const candleQuery = `
-      SELECT symbol, date, open, high, low, close, volume 
-      FROM \`${tableName}\` 
-      WHERE symbol IN (?) 
-        AND date <= ? 
-        AND date >= DATE_SUB(?, ${intervalSql})
-      ORDER BY symbol ASC, date ASC
-    `;
-
-    const [candles] = await pool.query(candleQuery, [symbolNames, targetDateStr, targetDateStr]);
+    let candles = [];
+    if (symbolNames.length >= 1000) {
+      // For large symbol lists (like ALL market stocks), query by date range directly using index
+      const [rows] = await pool.query(
+        `SELECT symbol, date, open, high, low, close, volume 
+         FROM \`${tableName}\` 
+         WHERE date <= ? 
+           AND date >= DATE_SUB(?, ${intervalSql})
+         ORDER BY symbol ASC, date ASC`,
+        [targetDateStr, targetDateStr]
+      );
+      candles = rows.filter((r) => symbolNamesSet.has(r.symbol));
+    } else if (symbolNames.length > 300) {
+      // Chunk symbols into batches of 200 to prevent large parameter list slowdowns
+      const CHUNK_SIZE = 200;
+      const chunks = [];
+      for (let i = 0; i < symbolNames.length; i += CHUNK_SIZE) {
+        chunks.push(symbolNames.slice(i, i + CHUNK_SIZE));
+      }
+      const chunkPromises = chunks.map((chunk) =>
+        pool.query(
+          `SELECT symbol, date, open, high, low, close, volume 
+           FROM \`${tableName}\` 
+           WHERE symbol IN (?) 
+             AND date <= ? 
+             AND date >= DATE_SUB(?, ${intervalSql})
+           ORDER BY symbol ASC, date ASC`,
+          [chunk, targetDateStr, targetDateStr]
+        )
+      );
+      const chunkResults = await Promise.all(chunkPromises);
+      candles = chunkResults.flatMap(([rows]) => rows);
+    } else {
+      // Query directly for small symbol lists
+      const [rows] = await pool.query(
+        `SELECT symbol, date, open, high, low, close, volume 
+         FROM \`${tableName}\` 
+         WHERE symbol IN (?) 
+           AND date <= ? 
+           AND date >= DATE_SUB(?, ${intervalSql})
+         ORDER BY symbol ASC, date ASC`,
+        [symbolNames, targetDateStr, targetDateStr]
+      );
+      candles = rows;
+    }
 
     // Group candles by symbol
     const symbolCandlesMap = new Map();
@@ -314,7 +367,7 @@ export const getPointerReport = async (req, res, next) => {
     // Sort by symbol ascending
     allRecords.sort((a, b) => a.symbol.localeCompare(b.symbol));
 
-    return res.status(200).json({
+    const responsePayload = {
       success: true,
       data: allRecords,
       summary: {
@@ -330,7 +383,14 @@ export const getPointerReport = async (req, res, next) => {
         actionDate: targetDateStr,
         timeframe: effectiveTf,
       },
+    };
+
+    pointerCache.set(cacheKey, {
+      payload: responsePayload,
+      timestamp: Date.now(),
     });
+
+    return res.status(200).json(responsePayload);
   } catch (error) {
     console.error("[PointerReportController] Error generating Pointer Report:", error);
     next(error);

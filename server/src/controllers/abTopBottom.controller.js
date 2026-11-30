@@ -254,8 +254,14 @@ export const getAbTopBottomReport = async (req, res, next) => {
     let dateCondition = "";
     const queryParams = [...matchedSymbols];
 
+    const tfLower = String(timeframe || "Daily").trim().toLowerCase();
+    let intervalSql = "INTERVAL 730 DAY";
+    if (tfLower === "monthly" || tfLower === "quarterly" || tfLower === "half-yearly") intervalSql = "INTERVAL 5 YEAR";
+    else if (tfLower === "yearly") intervalSql = "INTERVAL 15 YEAR";
+    else if (tfLower === "5-yearly") intervalSql = "INTERVAL 35 YEAR";
+
     if (targetDateStr) {
-      dateCondition = "AND `date` >= DATE_SUB(?, INTERVAL 730 DAY) AND `date` <= ?";
+      dateCondition = `AND \`date\` >= DATE_SUB(?, ${intervalSql}) AND \`date\` <= ?`;
       queryParams.push(targetDateStr, targetDateStr);
     }
 

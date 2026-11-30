@@ -11,6 +11,8 @@ const TIMEFRAME_OPTIONS = [
   { value: "Daily", label: "Daily" },
   { value: "Weekly", label: "Weekly" },
   { value: "Monthly", label: "Monthly" },
+  { value: "Quarterly", label: "Quarterly" },
+  { value: "Half-Yearly", label: "Half-Yearly" },
   { value: "Yearly", label: "Yearly" },
   { value: "5-Yearly", label: "5-Yearly" },
 ];
@@ -245,8 +247,8 @@ export default function PointerReportPage({ onOpenStrategy, onOpenPointer, onBac
 
   const getPointerBadgeClass = (ptr) => {
     const u = String(ptr || "").toUpperCase();
-    if (u.includes("RISING JACK")) return "pointer-badge-rising-jack";
-    if (u.includes("FALLING DUCK")) return "pointer-badge-falling-duck";
+    if (u.includes("RISING JACK") || u.includes("BUYING")) return "pointer-badge-rising-jack";
+    if (u.includes("FALLING DUCK") || u.includes("SELLING")) return "pointer-badge-falling-duck";
     if (u.includes("TABLE TENNIS")) return "pointer-badge-table-tennis";
     if (u.includes("TABLE TOP")) return "pointer-badge-table-top";
     if (u.includes("UPWARD ROTATION")) return "pointer-badge-upward-rot";
@@ -388,7 +390,7 @@ export default function PointerReportPage({ onOpenStrategy, onOpenPointer, onBac
           </div>
 
           {/* Action Date Picker */}
-          {/* <div className="pointer-select-wrap">
+          <div className="pointer-select-wrap">
             <label className="pointer-select-label">Action Date:</label>
             <input
               type="date"
@@ -396,7 +398,7 @@ export default function PointerReportPage({ onOpenStrategy, onOpenPointer, onBac
               value={actionDate}
               onChange={(e) => setActionDate(e.target.value)}
             />
-          </div> */}
+          </div>
         </div>
 
         <div className="pointer-toolbar-right">

@@ -30,7 +30,7 @@ const TRIGGER_GROUPS = [
 
 const ALL_TRIGGERS = TRIGGER_GROUPS.flatMap((g) => g.triggers);
 
-const CMP1_TIMEFRAMES = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"];
+const CMP1_TIMEFRAMES = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY", "5-YEARLY"];
 const CMP2_TIMEFRAMES = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY", "5-YEARLY"];
 
 const PATTERNS = [
@@ -114,11 +114,11 @@ export function computeCmp2FromCmp1(cmp1DateStr, cmp1Tf) {
       endDate: formatDate(prevYearEnd),
       timeframe: "YEARLY",
     };
-  } else if (tf === "YEARLY") {
-    // 4) YEARLY -> previous 5 years with timeframe 5-YEARLY
+  } else if (tf === "YEARLY" || tf === "5-YEARLY") {
+    // 4) YEARLY / 5-YEARLY -> previous 5 years with timeframe 5-YEARLY
     const currentYear = validDate.getFullYear();
-    const startYear = currentYear - 5;
-    const endYear = currentYear - 1;
+    const startYear = tf === "5-YEARLY" ? Math.floor(currentYear / 5) * 5 - 5 : currentYear - 5;
+    const endYear = tf === "5-YEARLY" ? startYear + 4 : currentYear - 1;
     const fiveYearStart = new Date(startYear, 0, 1);
     const fiveYearEnd = new Date(endYear, 11, 31);
 
@@ -889,7 +889,7 @@ export default function ScreenerPage({
                                 symbol,
                                 exchange: detail?.exchange || selectedExchange || "ALL",
                                 indice: detail?.indice || selectedIndice || "ALL",
-                                timeframe: "Daily",
+                                timeframe: cmp1Timeframe || "Daily",
                                 highlightDate: stockDate,
                               });
                             }}

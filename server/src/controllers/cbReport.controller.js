@@ -402,6 +402,12 @@ export const getCbReport = async (req, res, next) => {
       dayInterval = 210;
     } else if (tfLower === "monthly") {
       dayInterval = 450;
+    } else if (tfLower === "quarterly" || tfLower === "half-yearly") {
+      dayInterval = 1460;
+    } else if (tfLower === "yearly") {
+      dayInterval = 3650;
+    } else if (tfLower === "5-yearly") {
+      dayInterval = 12775;
     } else {
       dayInterval = 730;
     }

@@ -5,7 +5,7 @@ import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
 
-const TIMEFRAMES = ["Monthly", "Daily", "Weekly", "Quarterly", "Half-Yearly", "Yearly"];
+const TIMEFRAMES = ["Monthly", "Daily", "Weekly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
 // Preset indices matching screenshot with exact formatting
 const PRESET_INDICES = [

@@ -7,7 +7,7 @@ import { getConditionalActionDate, formatDateDisplay } from "../../utils/dateUti
 import SearchableSelect from "../Common/SearchableSelect.jsx";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
 
-const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly"];
+const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
 // Preset indices with stock counts
 const PRESET_INDICES = [
@@ -53,9 +53,19 @@ const getPointerBadgeColor = (pointer) => {
   if (p.includes("TABLE TENNIS")) return "pointer-blue";
   if (p.includes("TABLE TOP")) return "pointer-purple";
   if (p.includes("UPWARD ROTATION")) return "pointer-cyan";
-  if (p.includes("RISING JACK") || p.includes("BUYING")) return "pointer-emerald";
+  if (p.includes("RISING JACK") || p.includes("BUYING")) return "pointer-orange";
   if (p.includes("FALLING DUCK") || p.includes("SELLING")) return "pointer-amber";
-  return "pointer-indigo";
+  return "pointer-orange";
+};
+
+const getPointerHeaderLabel = (tf) => {
+  const norm = String(tf || "Daily").trim().toLowerCase();
+  if (norm === "daily" || norm === "weekly") return "MONTHLY POINTER";
+  if (norm === "monthly") return "YEARLY POINTER";
+  if (norm === "quarterly") return "HALF-YEARLY POINTER";
+  if (norm === "half-yearly" || norm === "halfyearly") return "YEARLY POINTER";
+  if (norm === "yearly" || norm === "5-yearly" || norm === "5yearly") return "5-YEARLY POINTER";
+  return "MONTHLY POINTER";
 };
 
 export default function NewTrendReportPage({
@@ -367,7 +377,7 @@ export default function NewTrendReportPage({
         </div>
 
         <div className="ntr-stat-badge">
-          <span>HLC HIGHER / LOWER • {timeframe === "Daily" ? "POINTER" : `${timeframe.toUpperCase()} POINTER`} &amp; YGR BREAKOUT</span>
+          <span>HLC HIGHER / LOWER • {getPointerHeaderLabel(timeframe)} &amp; YGR BREAKOUT</span>
         </div>
       </div>
 
@@ -402,11 +412,11 @@ export default function NewTrendReportPage({
                 <th
                   className="th-pointer sortable-th"
                   onClick={() => handleHeaderSort("pointer")}
-                  title="Displays stock's pointer type for the entire previous month (Monthly timeframe)"
+                  title={`Displays stock's pointer type for the previous period (${getPointerHeaderLabel(timeframe)})`}
                 >
-                  {timeframe === "Daily" ? "MONTHLY POINTER" : `${timeframe.toUpperCase()} POINTER`} {sortBy === "pointer" && (sortOrder === "asc" ? "▲" : "▼")}
+                  {getPointerHeaderLabel(timeframe)} {sortBy === "pointer" && (sortOrder === "asc" ? "▲" : "▼")}
                 </th>
-                <th className="th-ygr" title="Previous month's pointer trigger values (Y, G, R) compared against today's CMP closing price">
+                <th className="th-ygr" title="Previous period's pointer trigger values (Y, G, R) compared against today's CMP closing price">
                   ygr
                 </th>
                 <th

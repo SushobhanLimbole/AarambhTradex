@@ -210,27 +210,34 @@
   gap: 6px;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
   width: fit-content;
+  transition: all 0.15s ease;
+}
+
+.pointer-scenario-badge:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
 }
 
 .pointer-scenario-badge .ptr-icon {
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
 }
 
 .pointer-badge-rising-jack {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
 }
 
 .pointer-badge-falling-duck {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
+  background: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fef3c7;
 }
 
 .pointer-badge-table-tennis {
@@ -240,15 +247,15 @@
 }
 
 .pointer-badge-table-top {
-  background: #faf5ff;
+  background: #f3e8ff;
   color: #7e22ce;
   border: 1px solid #e9d5ff;
 }
 
 .pointer-badge-upward-rot {
-  background: #fff7ed;
-  color: #c2410c;
-  border: 1px solid #fed7aa;
+  background: #ecfeff;
+  color: #0e7490;
+  border: 1px solid #a5f3fc;
 }
 
 .pointer-badge-none {

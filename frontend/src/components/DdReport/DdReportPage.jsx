@@ -392,6 +392,7 @@ export default function DdReportPage({ onOpenStrategy, onOpenPointer, onBack }) 
             <option value="Weekly">Weekly</option>
             <option value="Monthly">Monthly</option>
             <option value="Yearly">Yearly</option>
+            <option value="5-Yearly">5-Yearly</option>
           </select>
         </div>
 
