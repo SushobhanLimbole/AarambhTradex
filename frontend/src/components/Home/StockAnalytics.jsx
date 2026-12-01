@@ -70,11 +70,26 @@ const getTodayDateStr = () => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+const parseDateUTC = (str) => {
+  if (!str) return null;
+  const s = String(str).trim();
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return new Date(Date.UTC(parseInt(isoMatch[1], 10), parseInt(isoMatch[2], 10) - 1, parseInt(isoMatch[3], 10)));
+  }
+  const dmyMatch = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmyMatch) {
+    return new Date(Date.UTC(parseInt(dmyMatch[3], 10), parseInt(dmyMatch[2], 10) - 1, parseInt(dmyMatch[1], 10)));
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+};
+
 const matchesTimeframeBucket = (rowDateStr, targetDateStr, tf) => {
   if (!rowDateStr || !targetDateStr) return false;
-  const d1 = new Date(rowDateStr);
-  const d2 = new Date(targetDateStr);
-  if (isNaN(d1.getTime()) || isNaN(d2.getTime())) {
+  const d1 = parseDateUTC(rowDateStr);
+  const d2 = parseDateUTC(targetDateStr);
+  if (!d1 || !d2) {
     return String(rowDateStr).slice(0, 10) === String(targetDateStr).slice(0, 10);
   }
 
@@ -139,11 +154,11 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
     }
   });
 
-  const prevNavIdRef = useRef(selectedStockParams?.navId || null);
+  const prevNavIdRef = useRef(null);
 
   // Sync state and automatically fetch data if selectedStockParams prop changes from external navigation
   useEffect(() => {
-    if (selectedStockParams?.symbol) {
+    if (selectedStockParams?.symbol && selectedStockParams.symbol !== "ALL" && selectedStockParams.symbol !== "ALL_SYMBOLS") {
       const currentNavId = selectedStockParams.navId;
       if (currentNavId && prevNavIdRef.current === currentNavId) {
         return;
@@ -172,6 +187,7 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
         try {
           const cleanSymbol = sym.split(" ")[0].trim();
           const response = await stockService.getStockData(cleanSymbol, tf, {
+            exchange: ex !== "ALL" ? ex : undefined,
             startDate: fDate || undefined,
             endDate: tDate || undefined,
             limit: "all",
@@ -323,6 +339,7 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
       } else {
         const cleanSymbol = ticker.split(" ")[0].trim();
         response = await stockService.getStockData(cleanSymbol, timeframe, {
+          exchange: exchange !== "ALL" ? exchange : undefined,
           startDate: fromDate || undefined,
           endDate: toDate || undefined,
           limit: "all",

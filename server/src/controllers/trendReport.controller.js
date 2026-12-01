@@ -452,6 +452,8 @@ export const getNewTrendReport = async (req, res, next) => {
         rawTrendDate: currEval.rawTrendDate,
         pointer,
         pointerDate,
+        rawPointerDate: prevPointerCandle ? (prevPointerCandle.date || prevPointerCandle.endDate) : null,
+        pointerTimeframe: pointerTf,
         monthlyPointer: pointer,
         monthlyPointerDate: pointerDate,
         ygr,
