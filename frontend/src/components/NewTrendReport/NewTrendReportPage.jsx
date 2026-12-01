@@ -68,6 +68,16 @@ const getPointerHeaderLabel = (tf) => {
   return "MONTHLY POINTER";
 };
 
+const getPointerTimeframe = (tf) => {
+  const norm = String(tf || "Daily").trim().toLowerCase();
+  if (norm === "daily" || norm === "weekly") return "Monthly";
+  if (norm === "monthly") return "Yearly";
+  if (norm === "quarterly") return "Half-Yearly";
+  if (norm === "half-yearly" || norm === "halfyearly") return "Yearly";
+  if (norm === "yearly" || norm === "5-yearly" || norm === "5yearly") return "5-Yearly";
+  return "Monthly";
+};
+
 export default function NewTrendReportPage({
   onOpenStrategy,
   onOpenPointer,
@@ -247,12 +257,23 @@ export default function NewTrendReportPage({
 
   // Navigation handler to route directly to Data Summary page on a new tab with date highlighting
   const handleStockClick = (row) => {
+    const targetTf = row.pointerTimeframe || getPointerTimeframe(timeframe);
+    const targetHighlightDate =
+      row.rawPointerDate ||
+      row.pointerDate ||
+      row.monthlyPointerDate ||
+      row.rawDate ||
+      row.date ||
+      row.rawTrendDate ||
+      row.trendDate ||
+      actionDate;
+
     openStockAnalyticsInNewTab({
       symbol: row.symbol,
       exchange: row.exchange || exchange || "NSE",
       indice: indexVal || "ALL",
-      timeframe: timeframe || "Daily",
-      highlightDate: row.rawDate || row.date || row.rawTrendDate || row.trendDate || actionDate,
+      timeframe: targetTf,
+      highlightDate: targetHighlightDate,
     });
   };
 

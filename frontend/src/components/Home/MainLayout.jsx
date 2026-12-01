@@ -271,10 +271,13 @@ export default function MainLayout() {
 
   const handleUpdateStockAnalyticsParams = React.useCallback((updatedParams) => {
     if (!updatedParams) return;
-    setSelectedStockParams((prev) => ({
-      ...prev,
-      ...updatedParams,
-    }));
+    setSelectedStockParams((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ...updatedParams,
+      };
+    });
   }, []);
 
   const isReportsTab = activeTab === "reports";

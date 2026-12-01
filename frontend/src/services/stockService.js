@@ -52,6 +52,7 @@ export const stockService = {
   async getStockData(symbol, timeframe = "Daily", options = {}) {
     const params = new URLSearchParams({
       timeframe,
+      ...(options.exchange && { exchange: options.exchange }),
       ...(options.startDate && { startDate: options.startDate }),
       ...(options.endDate && { endDate: options.endDate }),
       ...(options.limit !== undefined && { limit: options.limit }),
