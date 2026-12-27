@@ -84,10 +84,10 @@ export const getAllStocksByTimeframe = async (req, res, next) => {
  */
 export const getLatestStocksAll = async (req, res, next) => {
   try {
-    const { timeframe = "Daily", date } = req.query;
+    const { timeframe = "Daily", date, exchange, indice } = req.query;
     const matchedTf = parseTimeframe(timeframe);
 
-    const data = await StockDataModel.getLatestAllSymbols(matchedTf, { date });
+    const data = await StockDataModel.getLatestAllSymbols(matchedTf, { date, exchange, indice });
 
     return res.status(200).json({
       success: true,

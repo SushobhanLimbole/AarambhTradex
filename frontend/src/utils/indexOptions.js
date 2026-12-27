@@ -134,3 +134,53 @@ export function buildUnifiedIndexOptions(
   }
   return merged;
 }
+
+const GLOBAL_INDEX_EXCHANGE_MAP = {
+  crypto: "CRYPTO",
+  metals: "METALS",
+  commodity: "MCX",
+};
+
+/**
+ * Keeps Exchange aligned when selecting a global/commodity index (Crypto, Metals, Commodity)
+ * or switching back to an Indian equity index from CRYPTO/METALS/MCX.
+ */
+export function resolveExchangeForIndex(indexName, currentExchange = "ALL", availableExchanges = []) {
+  const normIdx = String(indexName || "").trim().toLowerCase();
+  const normEx = String(currentExchange || "").trim().toUpperCase();
+  const targetEx = GLOBAL_INDEX_EXCHANGE_MAP[normIdx];
+
+  if (targetEx) {
+    const hasTarget = Array.isArray(availableExchanges) && availableExchanges.some((ex) => String(ex).toUpperCase() === targetEx);
+    return hasTarget ? targetEx : "ALL";
+  }
+
+  if (normIdx && normIdx !== "all" && normIdx !== "all indices") {
+    if (normEx === "CRYPTO" || normEx === "METALS" || normEx === "MCX" || normEx === "COMMODITY") {
+      return "ALL";
+    }
+  }
+
+  return currentExchange;
+}
+
+/**
+ * Clears an incompatible global/commodity Index when switching Exchange to NSE/BSE (or mismatching global exchange).
+ */
+export function resolveIndexForExchange(newExchange, currentIndex = "ALL") {
+  const normEx = String(newExchange || "").trim().toUpperCase();
+  const normIdx = String(currentIndex || "").trim().toLowerCase();
+
+  if (normEx === "NSE" || normEx === "BSE") {
+    if (normIdx in GLOBAL_INDEX_EXCHANGE_MAP) {
+      return "ALL";
+    }
+  } else if (normEx === "CRYPTO" || normEx === "METALS" || normEx === "MCX") {
+    const expectedIdx = Object.entries(GLOBAL_INDEX_EXCHANGE_MAP).find(([, ex]) => ex === normEx)?.[0];
+    if (normIdx && normIdx !== "all" && normIdx !== "all indices" && normIdx !== expectedIdx) {
+      return "ALL";
+    }
+  }
+
+  return currentIndex;
+}

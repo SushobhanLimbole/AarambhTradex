@@ -1,6 +1,6 @@
 import pool from "../config/mysql.js";
 import { StockDataModel } from "../models/stockData.model.js";
-import { getFilteredSymbols, resolveMarketTable } from "../utils/marketFilter.js";
+import { getFilteredSymbols, resolveMarketTable, resolveLatestTradingDate } from "../utils/marketFilter.js";
 import { calculateStrategyData, determineScenario } from "../services/strategyFormula.service.js";
 
 /**
@@ -155,23 +155,7 @@ export const getPointerReport = async (req, res, next) => {
 
     const tableName = resolveMarketTable(exchange, indice);
 
-    // 1. Resolve Target Date if not supplied
-    let targetDateStr = actionDate ? String(actionDate).slice(0, 10) : "";
-    if (!targetDateStr) {
-      const [latestRow] = await pool.query(`SELECT MAX(date) as maxDate FROM \`${tableName}\``);
-      targetDateStr = latestRow[0]?.maxDate
-        ? new Date(latestRow[0].maxDate).toISOString().slice(0, 10)
-        : new Date().toISOString().slice(0, 10);
-    }
-
-    // Check response cache
-    const cacheKey = `${exchange}_${indice}_${effectiveTf}_${targetDateStr}`;
-    const cached = pointerCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < POINTER_CACHE_TTL_MS) {
-      return res.status(200).json(cached.payload);
-    }
-
-    // 2. Fetch matched symbols based on exchange and indice
+    // 1. Fetch matched symbols first so date resolution respects the selected index/market
     const symbolsList = await getFilteredSymbols({ exchange, indice });
     if (!symbolsList || symbolsList.length === 0) {
       return res.status(200).json({
@@ -187,7 +171,7 @@ export const getPointerReport = async (req, res, next) => {
           fallingDuckCount: 0,
           buyingPointerCount: 0,
           sellingPointerCount: 0,
-          actionDate: targetDateStr,
+          actionDate: actionDate ? String(actionDate).slice(0, 10) : "",
           timeframe: effectiveTf,
         },
       });
@@ -195,6 +179,19 @@ export const getPointerReport = async (req, res, next) => {
 
     const symbolNames = symbolsList.map((s) => s.symbol);
     const symbolNamesSet = new Set(symbolNames);
+
+    // 2. Resolve Target Date if not supplied (scoped to matched symbols & participation threshold)
+    let targetDateStr = actionDate ? String(actionDate).slice(0, 10) : "";
+    if (!targetDateStr) {
+      targetDateStr = (await resolveLatestTradingDate(tableName, symbolNames)) || new Date().toISOString().slice(0, 10);
+    }
+
+    // Check response cache
+    const cacheKey = `${exchange}_${indice}_${effectiveTf}_${targetDateStr}`;
+    const cached = pointerCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < POINTER_CACHE_TTL_MS) {
+      return res.status(200).json(cached.payload);
+    }
 
     // 3. Determine candle lookback window (optimized to avoid excessive memory & timeouts)
     let intervalSql = "INTERVAL 60 DAY";

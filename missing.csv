@@ -1,0 +1,4 @@
+stock,symbol,index
+Lead Futures (MCX),MCX:LEAD1!,Commodity
+Lead Mini Futures (MCX),MCX:LEADMINI1!,Commodity
+Nickel Futures (MCX),MCX:NICKEL1!,Commodity

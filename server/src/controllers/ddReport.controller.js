@@ -1,6 +1,6 @@
 import pool from "../config/mysql.js";
 import { StockDataModel } from "../models/stockData.model.js";
-import { getFilteredSymbols, resolveMarketTable } from "../utils/marketFilter.js";
+import { getFilteredSymbols, resolveMarketTable, resolveLatestTradingDate } from "../utils/marketFilter.js";
 
 /**
  * TWIN TOWER (DIRECTIONAL SHIFT) REPORT CONTROLLER
@@ -224,27 +224,24 @@ export const getDdReport = async (req, res, next) => {
 
     const tableName = resolveMarketTable(exchange, indice);
 
-    // 1. Resolve date ceiling
-    let targetDate = null;
+    // 1. Fetch symbols matching exchange & indice first so date resolution stays index-scoped
+    const symbolRows = await getFilteredSymbols({ exchange, indice });
+    const matchedSymbols = (symbolRows || []).map((r) => r.symbol);
+
+    // 2. Resolve date ceiling
+    let targetDateStr = null;
     if (actionDate && typeof actionDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(actionDate)) {
-      targetDate = actionDate;
+      targetDateStr = actionDate.slice(0, 10);
     } else {
-      const [maxRes] = await pool.query(`SELECT MAX(\`date\`) as maxDate FROM \`${tableName}\``);
-      targetDate = maxRes[0]?.maxDate;
+      targetDateStr = await resolveLatestTradingDate(tableName, matchedSymbols);
     }
 
-    const targetDateStr = targetDate
-      ? typeof targetDate === "string"
-        ? targetDate.slice(0, 10)
-        : new Date(targetDate).toISOString().slice(0, 10)
-      : null;
-
-    if (!targetDateStr) {
+    if (!targetDateStr || matchedSymbols.length === 0) {
       return res.status(200).json({
         success: true,
         summary: { bullishCount: 0, bearishCount: 0, totalMatched: 0, totalScanned: 0 },
-        actionDate: "—",
-        rawActionDate: "",
+        actionDate: targetDateStr ? formatDateOutput(targetDateStr) : "—",
+        rawActionDate: targetDateStr || "",
         timeframe: effectiveTf,
         higherTimeframe: higherTf,
         count: 0,
@@ -262,22 +259,6 @@ export const getDdReport = async (req, res, next) => {
       allCalculatedRecords = cachedEntry.records;
       baseSummary = cachedEntry.summary;
     } else {
-      // 2. Fetch symbols matching exchange & indice
-      const symbolRows = await getFilteredSymbols({ exchange, indice });
-      if (!symbolRows || symbolRows.length === 0) {
-        return res.status(200).json({
-          success: true,
-          summary: { bullishCount: 0, bearishCount: 0, totalMatched: 0, totalScanned: 0 },
-          actionDate: formatDateOutput(targetDateStr),
-          rawActionDate: targetDateStr,
-          timeframe: effectiveTf,
-          higherTimeframe: higherTf,
-          count: 0,
-          data: [],
-        });
-      }
-
-      const matchedSymbols = symbolRows.map((r) => r.symbol);
       const isFilteredSubset = matchedSymbols.length < 1500;
 
       // Determine lookback window depending on timeframe

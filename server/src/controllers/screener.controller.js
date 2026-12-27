@@ -64,10 +64,11 @@ function aggregatePeriodCandle(rows) {
  */
 function buildScreenerQuery(startDate, endDate, exchange, indice) {
   const normExch = exchange ? String(exchange).trim().toUpperCase() : "ALL";
-  const normInd = indice ? String(indice).trim() : "ALL";
+  let normInd = indice ? String(indice).trim() : "ALL";
+  if (normInd.toUpperCase() === "TOP 500") normInd = "Nifty 500";
 
   const hasExchangeFilter = normExch !== "ALL" && normExch !== "ALL EXCHANGES" && normExch !== "";
-  const hasIndiceFilter = normInd !== "ALL" && normInd !== "ALL INDICES" && normInd !== "" && normInd.toUpperCase() !== "TOP 500";
+  const hasIndiceFilter = normInd !== "ALL" && normInd !== "ALL INDICES" && normInd !== "";
 
   if (
     normExch === "CRYPTO" ||
@@ -81,13 +82,19 @@ function buildScreenerQuery(startDate, endDate, exchange, indice) {
     let q = "SELECT t.`symbol`, t.`date`, t.`open`, t.`high`, t.`low`, t.`close`, t.`volume`, s.`exchange` FROM `global_assets` t JOIN `symbols` s ON t.`symbol` = s.`symbol`";
     const p = [startDate, endDate];
     let where = "WHERE t.`date` >= ? AND t.`date` <= ?";
-    if (hasExchangeFilter) {
-      where += " AND s.`exchange` = ?";
-      p.push(normExch);
-    }
-    if (hasIndiceFilter && !["crypto", "metals", "commodity"].includes(normInd.toLowerCase())) {
-      where += " AND (t.`symbol` = ? OR s.`symbol` = ? OR t.`symbol` LIKE ?)";
-      p.push(normInd, normInd, `%${normInd}%`);
+    if (["crypto", "metals", "commodity"].includes(normInd.toLowerCase())) {
+      q += " JOIN `index_constituents` ic ON s.`symbol` = ic.`symbol` JOIN `indices` i ON ic.`index_id` = i.`index_id`";
+      where += " AND LOWER(i.`index_name`) = LOWER(?)";
+      p.push(normInd);
+    } else {
+      if (hasExchangeFilter) {
+        where += " AND s.`exchange` = ?";
+        p.push(normExch);
+      }
+      if (hasIndiceFilter) {
+        where += " AND (t.`symbol` = ? OR s.`symbol` = ? OR t.`symbol` LIKE ?)";
+        p.push(normInd, normInd, `%${normInd}%`);
+      }
     }
     q += ` ${where} ORDER BY t.\`symbol\` ASC, t.\`date\` ASC`;
     return { query: q, params: p };

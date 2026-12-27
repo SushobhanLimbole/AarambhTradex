@@ -6,7 +6,7 @@ import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { getConditionalActionDate } from "../../utils/dateUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
@@ -188,7 +188,11 @@ export default function AbTopBottomPage({
           <SearchableSelect
             options={[{ value: "ALL", label: "ALL" }, ...availableExchanges.map((ex) => ({ value: ex, label: ex }))]}
             value={exchange}
-            onChange={(e) => setExchange(e.target.value)}
+            onChange={(e) => {
+              const nextEx = e.target.value;
+              setExchange(nextEx);
+              setIndexVal((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+            }}
             compact
           />
         </div>
@@ -199,7 +203,11 @@ export default function AbTopBottomPage({
           <SearchableSelect
             options={[{ value: "ALL", label: "ALL (All Stocks)" }, ...indexOptions]}
             value={indexVal}
-            onChange={(e) => setIndexVal(e.target.value)}
+            onChange={(e) => {
+              const nextIdx = e.target.value;
+              setIndexVal(nextIdx);
+              setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, availableExchanges));
+            }}
             compact
           />
         </div>

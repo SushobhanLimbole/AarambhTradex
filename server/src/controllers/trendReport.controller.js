@@ -1,6 +1,6 @@
 import pool from "../config/mysql.js";
 import { StockDataModel } from "../models/stockData.model.js";
-import { getFilteredSymbols, resolveMarketTable } from "../utils/marketFilter.js";
+import { getFilteredSymbols, resolveMarketTable, resolveLatestTradingDate } from "../utils/marketFilter.js";
 import { calculateStrategyData } from "../services/strategyFormula.service.js";
 
 /**
@@ -282,13 +282,15 @@ export const getNewTrendReport = async (req, res, next) => {
 
     const tableName = resolveMarketTable(exchange, indice);
 
-    // 1. Resolve date ceiling
-    let targetDate = actionDate;
-    if (!targetDate) {
-      const [maxRes] = await pool.query(`SELECT MAX(\`date\`) as maxDate FROM \`${tableName}\``);
-      targetDate = maxRes[0]?.maxDate;
-    }
-    const targetDateStr = targetDate ? (typeof targetDate === "string" ? targetDate.slice(0, 10) : new Date(targetDate).toISOString().slice(0, 10)) : null;
+    // 1. Fetch distinct symbols matching exchange & index first
+    const symbolRows = await getFilteredSymbols({ exchange, indice });
+
+    // 2. Resolve date ceiling scoped to selected symbols
+    let targetDateStr = actionDate
+      ? typeof actionDate === "string"
+        ? actionDate.slice(0, 10)
+        : new Date(actionDate).toISOString().slice(0, 10)
+      : await resolveLatestTradingDate(tableName, symbolRows.map((r) => r.symbol));
 
     // Check response cache
     const cacheKey = `${exchange}_${indice}_${timeframe}_${targetDateStr || "latest"}_${mode}_${limit}`;
@@ -296,9 +298,6 @@ export const getNewTrendReport = async (req, res, next) => {
     if (cached && Date.now() - cached.timestamp < TREND_CACHE_TTL_MS) {
       return res.status(200).json(cached.payload);
     }
-
-    // 2. Fetch distinct symbols matching exchange & index
-    const symbolRows = await getFilteredSymbols({ exchange, indice });
 
     if (!symbolRows || symbolRows.length === 0) {
       return res.status(200).json({

@@ -5,7 +5,7 @@ import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { getConditionalActionDate } from "../../utils/dateUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex } from "../../utils/indexOptions.js";
 
 // Trigger options grouped by category
 const TRIGGER_GROUPS = [
@@ -549,7 +549,11 @@ export default function ScreenerPage({
               <select
                 className="apple-select-input"
                 value={selectedIndice}
-                onChange={(e) => setSelectedIndice(e.target.value)}
+                onChange={(e) => {
+                  const nextIdx = e.target.value;
+                  setSelectedIndice(nextIdx);
+                  setSelectedExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, availableExchanges));
+                }}
               >
                 {dropdownIndexOptions.map((opt) => (
                   <option key={`idx-${opt.value}`} value={opt.value}>

@@ -6,7 +6,7 @@ import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { getConditionalActionDate } from "../../utils/dateUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 const TIMEFRAME_OPTIONS = [
   { value: "Daily", label: "Daily" },
@@ -298,7 +298,11 @@ export default function PointerReportPage({ onOpenStrategy, onOpenPointer, onBac
             <SearchableSelect
               options={exchangeOptions}
               value={exchange}
-              onChange={(e) => setExchange(e.target.value)}
+              onChange={(e) => {
+                const nextEx = e.target.value;
+                setExchange(nextEx);
+                setIndice((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+              }}
               compact
               style={{ minWidth: 140 }}
             />
@@ -310,7 +314,11 @@ export default function PointerReportPage({ onOpenStrategy, onOpenPointer, onBac
             <SearchableSelect
               options={indiceOptions}
               value={indice}
-              onChange={(e) => setIndice(e.target.value)}
+              onChange={(e) => {
+                const nextIdx = e.target.value;
+                setIndice(nextIdx);
+                setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, meta.exchanges));
+              }}
               compact
               style={{ minWidth: 260 }}
             />

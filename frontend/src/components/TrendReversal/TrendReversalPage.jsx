@@ -4,7 +4,7 @@ import trendReversalService from "../../services/trendReversalService.js";
 import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 const TIMEFRAMES = ["Monthly", "Daily", "Weekly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
@@ -164,7 +164,11 @@ export default function TrendReversalPage({ onOpenStrategy, onOpenPointer, onOpe
           <select
             className="tr-select"
             value={exchange}
-            onChange={(e) => setExchange(e.target.value)}
+            onChange={(e) => {
+              const nextEx = e.target.value;
+              setExchange(nextEx);
+              setIndexVal((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+            }}
           >
             <option value="ALL">ALL</option>
             {availableExchanges.map((ex) => (
@@ -181,7 +185,11 @@ export default function TrendReversalPage({ onOpenStrategy, onOpenPointer, onOpe
           <select
             className="tr-select"
             value={indexVal}
-            onChange={(e) => setIndexVal(e.target.value)}
+            onChange={(e) => {
+              const nextIdx = e.target.value;
+              setIndexVal(nextIdx);
+              setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, availableExchanges));
+            }}
           >
             {indexOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
