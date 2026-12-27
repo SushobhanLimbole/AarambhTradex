@@ -41,6 +41,9 @@ export const INDEX_NAME_MAP = {
   "NIFTYMIDCAP50": "Nifty Midcap 50",
   "NIFTY_MIDCAP_50": "Nifty Midcap 50",
 
+  "^INDIAVIX": "India VIX",
+  "INDIAVIX": "India VIX",
+
   "^BSESN": "S&P BSE SENSEX",
   "BSESN": "S&P BSE SENSEX",
   "SENSEX": "S&P BSE SENSEX",
@@ -54,6 +57,26 @@ export const INDEX_NAME_MAP = {
   "DELTAIN:SLVONUSD.P": "SLVONUSD (Delta)",
   "OANDA:XAUUSD": "XAUUSD (OANDA)",
   "OANDA:XAGUSD": "XAGUSD (OANDA)",
+
+  "MCX:GOLD1!": "GOLD (MCX)",
+  "MCX:GOLDM1!": "GOLDM (MCX)",
+  "MCX:GOLDGUINEA1!": "GOLDGUINEA (MCX)",
+  "MCX:GOLDPETAL1!": "GOLDPETAL (MCX)",
+  "MCX:SILVER1!": "SILVER (MCX)",
+  "MCX:SILVERM1!": "SILVERM (MCX)",
+  "MCX:SILVERMIC1!": "SILVERMIC (MCX)",
+  "MCX:COPPER1!": "COPPER (MCX)",
+  "MCX:ALUMINIUM1!": "ALUMINIUM (MCX)",
+  "MCX:ALUMINI1!": "ALUMINI (MCX)",
+  "MCX:ZINC1!": "ZINC (MCX)",
+  "MCX:ZINCMINI1!": "ZINCMINI (MCX)",
+  "MCX:LEAD1!": "LEAD (MCX)",
+  "MCX:LEADMINI1!": "LEADMINI (MCX)",
+  "MCX:NICKEL1!": "NICKEL (MCX)",
+  "MCX:CRUDEOIL1!": "CRUDEOIL (MCX)",
+  "MCX:CRUDEOILM1!": "CRUDEOILM (MCX)",
+  "MCX:NATURALGAS1!": "NATURALGAS (MCX)",
+  "MCX:NATGASMINI1!": "NATGASMINI (MCX)",
 };
 
 /**
@@ -80,8 +103,8 @@ export const stripSymbolSuffix = (symbol) => {
   let s = raw;
   // Strip leading ^ prefix (e.g. ^NSEI -> NSEI, ^BSESN -> BSESN)
   s = s.replace(/^\^/, "");
-  // Strip leading DELTAIN: or OANDA: prefix
-  s = s.replace(/^(DELTAIN|OANDA):/i, "");
+  // Strip leading DELTAIN:, OANDA:, or MCX: prefix
+  s = s.replace(/^(DELTAIN|OANDA|MCX):/i, "");
   // Strip dot suffixes like .NS, .BO, .NSE, .BSE, .IN, etc. (case-insensitive)
   s = s.replace(/\.(NS|BO|NSE|BSE|IN|IS|ns|bo|nse|bse)$/i, "");
   // Strip global assets metals suffix =X (e.g. XAUUSD=X -> XAUUSD, XAGUSD=X -> XAGUSD)

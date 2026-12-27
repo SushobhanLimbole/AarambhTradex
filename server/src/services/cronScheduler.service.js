@@ -21,8 +21,8 @@ export const jobState = {
   },
   global: {
     name: "Global Assets EOD Sync (Crypto & Metals)",
-    schedule: "35 5 * * *",
-    description: "5:35 AM IST Daily (35m post 00:00 UTC Close)",
+    schedule: "5 6 * * *",
+    description: "6:05 AM IST Daily (35m post 00:00 UTC Close)",
     status: "IDLE",
     lastRun: null,
     recordsUpdated: 0,
@@ -140,7 +140,7 @@ export function startCronJobs() {
     console.log(`✓ Indian EOD Cron scheduled: ${jobState.indian.schedule} (${jobState.indian.description})`);
   }
 
-  // 2. Global Assets EOD: 5:35 AM IST Daily
+  // 2. Global Assets EOD: 6:05 AM IST Daily (00:35 UTC)
   if (!globalTask) {
     globalTask = cron.schedule(
       jobState.global.schedule,

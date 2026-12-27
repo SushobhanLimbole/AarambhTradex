@@ -11,11 +11,11 @@ export class SymbolMetadataModel {
       `SELECT DISTINCT exchange FROM symbols WHERE exchange IS NOT NULL AND exchange != '' ORDER BY exchange ASC`
     );
 
-    // 2. Get distinct indices with constituent counts
+    // 2. Get distinct indices with constituent counts (LEFT JOIN so 0-count indices like India VIX also appear)
     const [indicesRows] = await pool.query(
       `SELECT i.index_name, COUNT(DISTINCT ic.symbol) as count 
        FROM indices i 
-       JOIN index_constituents ic ON i.index_id = ic.index_id 
+       LEFT JOIN index_constituents ic ON i.index_id = ic.index_id 
        GROUP BY i.index_id, i.index_name 
        ORDER BY i.index_name ASC`
     );
@@ -60,7 +60,7 @@ export class SymbolMetadataModel {
       params.push(exchange);
     }
 
-    if (indice && indice !== "ALL" && indice !== "All Indices") {
+    if (indice && indice !== "ALL" && indice !== "All Indices" && String(indice).trim().toUpperCase() !== "TOP 500") {
       query += ` AND s.symbol IN (
         SELECT ic_filter.symbol 
         FROM index_constituents ic_filter 
