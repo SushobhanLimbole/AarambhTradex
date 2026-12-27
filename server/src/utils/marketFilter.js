@@ -53,7 +53,15 @@ export async function getFilteredSymbols({ exchange, indice } = {}) {
 export function resolveMarketTable(exchange, indice) {
   const normExch = String(exchange || "").toUpperCase();
   const normInd = String(indice || "").toLowerCase();
-  if (normExch === "CRYPTO" || normExch === "METALS" || normInd === "crypto" || normInd === "metals") {
+  if (
+    normExch === "CRYPTO" ||
+    normExch === "METALS" ||
+    normExch === "COMMODITY" ||
+    normExch === "MCX" ||
+    normInd === "crypto" ||
+    normInd === "metals" ||
+    normInd === "commodity"
+  ) {
     return "global_assets";
   }
   return process.env.MYSQL_HISTORICAL_TABLE || process.env.MYSQL_STOCK_TABLE || "historical_candles";

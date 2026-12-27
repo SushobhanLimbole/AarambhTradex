@@ -69,7 +69,15 @@ function buildScreenerQuery(startDate, endDate, exchange, indice) {
   const hasExchangeFilter = normExch !== "ALL" && normExch !== "ALL EXCHANGES" && normExch !== "";
   const hasIndiceFilter = normInd !== "ALL" && normInd !== "ALL INDICES" && normInd !== "" && normInd.toUpperCase() !== "TOP 500";
 
-  if (normExch === "CRYPTO" || normExch === "METALS" || normInd.toLowerCase() === "crypto" || normInd.toLowerCase() === "metals") {
+  if (
+    normExch === "CRYPTO" ||
+    normExch === "METALS" ||
+    normExch === "COMMODITY" ||
+    normExch === "MCX" ||
+    normInd.toLowerCase() === "crypto" ||
+    normInd.toLowerCase() === "metals" ||
+    normInd.toLowerCase() === "commodity"
+  ) {
     let q = "SELECT t.`symbol`, t.`date`, t.`open`, t.`high`, t.`low`, t.`close`, t.`volume`, s.`exchange` FROM `global_assets` t JOIN `symbols` s ON t.`symbol` = s.`symbol`";
     const p = [startDate, endDate];
     let where = "WHERE t.`date` >= ? AND t.`date` <= ?";
@@ -77,7 +85,7 @@ function buildScreenerQuery(startDate, endDate, exchange, indice) {
       where += " AND s.`exchange` = ?";
       p.push(normExch);
     }
-    if (hasIndiceFilter && normInd.toLowerCase() !== "crypto" && normInd.toLowerCase() !== "metals") {
+    if (hasIndiceFilter && !["crypto", "metals", "commodity"].includes(normInd.toLowerCase())) {
       where += " AND (t.`symbol` = ? OR s.`symbol` = ? OR t.`symbol` LIKE ?)";
       p.push(normInd, normInd, `%${normInd}%`);
     }

@@ -46,11 +46,11 @@ export const GLOBAL_SYMBOLS = new Set([
 export function isGlobalAsset(symbol, exchange) {
   if (exchange) {
     const ex = String(exchange).toUpperCase();
-    if (ex === "CRYPTO" || ex === "METALS") return true;
+    if (ex === "CRYPTO" || ex === "METALS" || ex === "COMMODITY" || ex === "MCX") return true;
   }
   if (symbol) {
     const s = String(symbol).trim().toUpperCase();
-    if (GLOBAL_SYMBOLS.has(s) || s.startsWith("DELTAIN:") || s.startsWith("OANDA:") || s.endsWith(".P")) {
+    if (GLOBAL_SYMBOLS.has(s) || s.startsWith("DELTAIN:") || s.startsWith("OANDA:") || s.startsWith("MCX:") || s.endsWith(".P")) {
       return true;
     }
   }
@@ -60,12 +60,12 @@ export function isGlobalAsset(symbol, exchange) {
 export function resolveTableName(exchange, symbol, defaultTable = DEFAULT_TABLE_NAME) {
   if (exchange) {
     const ex = String(exchange).toUpperCase();
-    if (ex === "CRYPTO" || ex === "METALS") return "global_assets";
+    if (ex === "CRYPTO" || ex === "METALS" || ex === "COMMODITY" || ex === "MCX") return "global_assets";
     if (ex === "NSE" || ex === "BSE") return "historical_candles";
   }
   if (symbol) {
     const sym = String(symbol).trim().toUpperCase();
-    if (GLOBAL_SYMBOLS.has(sym) || sym.startsWith("DELTAIN:") || sym.startsWith("OANDA:") || sym.endsWith(".P")) return "global_assets";
+    if (GLOBAL_SYMBOLS.has(sym) || sym.startsWith("DELTAIN:") || sym.startsWith("OANDA:") || sym.startsWith("MCX:") || sym.endsWith(".P")) return "global_assets";
   }
   return defaultTable;
 }

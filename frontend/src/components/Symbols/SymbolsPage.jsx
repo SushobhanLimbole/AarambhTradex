@@ -3,6 +3,7 @@ import "./SymbolsPage.css";
 import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
+import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
 
 export default function SymbolsPage({ onSelectSymbol }) {
   // Filter States
@@ -15,6 +16,7 @@ export default function SymbolsPage({ onSelectSymbol }) {
   const [meta, setMeta] = useState({
     exchanges: ["NSE", "BSE"],
     indices: [],
+    indicesWithCounts: [],
     totalSymbols: 0,
   });
   const [loading, setLoading] = useState(true);
@@ -32,11 +34,12 @@ export default function SymbolsPage({ onSelectSymbol }) {
   }, [meta.exchanges]);
 
   const indiceOptions = useMemo(() => {
-    return [
-      { value: "ALL", label: "All Indices" },
-      ...meta.indices.map((idx) => ({ value: idx, label: idx })),
-    ];
-  }, [meta.indices]);
+    return buildUnifiedIndexOptions(meta, {
+      includeAll: true,
+      allValue: "ALL",
+      allLabel: "All Indices",
+    });
+  }, [meta]);
 
   const pageSizeOptions = useMemo(() => [
     { value: 25, label: "25" },
@@ -56,6 +59,7 @@ export default function SymbolsPage({ onSelectSymbol }) {
           setMeta({
             exchanges: res.data.exchanges || ["NSE", "BSE"],
             indices: res.data.indices || [],
+            indicesWithCounts: res.data.indicesWithCounts || [],
             totalSymbols: res.data.totalSymbols || 0,
           });
         }

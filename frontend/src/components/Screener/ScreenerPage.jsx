@@ -5,6 +5,7 @@ import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { getConditionalActionDate } from "../../utils/dateUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
+import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
 
 // Trigger options grouped by category
 const TRIGGER_GROUPS = [
@@ -152,7 +153,7 @@ export default function ScreenerPage({
   const [selectedExchange, setSelectedExchange] = useState(savedState?.selectedExchange || "NSE");
   const [selectedIndice, setSelectedIndice] = useState(savedState?.selectedIndice || "ALL");
   const [availableExchanges, setAvailableExchanges] = useState(["ALL", "NSE", "BSE", "CRYPTO", "METALS"]);
-  const [availableIndices, setAvailableIndices] = useState([]);
+  const [availableIndices, setAvailableIndices] = useState(() => buildUnifiedIndexOptions());
 
   // CMP1 (Current Market Period) State
   const [cmp1StartDate, setCmp1StartDate] = useState(savedState?.cmp1StartDate || getConditionalActionDate());
@@ -246,9 +247,7 @@ export default function ScreenerPage({
           if (Array.isArray(metaRes.data.exchanges) && metaRes.data.exchanges.length > 0) {
             setAvailableExchanges(["ALL", ...metaRes.data.exchanges]);
           }
-          if (Array.isArray(metaRes.data.indices) && metaRes.data.indices.length > 0) {
-            setAvailableIndices(metaRes.data.indices);
-          }
+          setAvailableIndices(buildUnifiedIndexOptions(metaRes.data));
         }
       } catch (err) {
         console.warn("Failed to load metadata in screener:", err);
@@ -283,27 +282,30 @@ export default function ScreenerPage({
       ];
     }
 
-    const rawIndices = Array.isArray(availableIndices) && availableIndices.length > 0
+    const baseOptions = Array.isArray(availableIndices) && availableIndices.length > 0
       ? availableIndices
-      : [];
+      : buildUnifiedIndexOptions();
 
-    const stringIndices = rawIndices
-      .map((item) => (typeof item === "object" && item !== null ? item.value || item.name || item.label : String(item || "")))
-      .filter(Boolean);
+    const normalized = baseOptions
+      .map((item) =>
+        typeof item === "object" && item !== null
+          ? { value: item.value || item.name, label: item.label || item.name || item.value }
+          : { value: String(item), label: String(item) }
+      )
+      .filter((opt) => opt.value && opt.value.toUpperCase() !== "ALL");
 
     if (ex === "NSE" || ex === "BSE") {
-      const filtered = stringIndices.filter(
-        (i) => i.toLowerCase() !== "crypto" && i.toLowerCase() !== "metals" && i.toUpperCase() !== "ALL"
+      const filtered = normalized.filter(
+        (opt) => opt.value.toLowerCase() !== "crypto" && opt.value.toLowerCase() !== "metals"
       );
       return [
         { value: "ALL", label: "All Indices" },
-        ...filtered.map((idx) => ({ value: idx, label: idx })),
+        ...filtered,
       ];
     }
-    const nonAll = stringIndices.filter((i) => i.toUpperCase() !== "ALL");
     return [
       { value: "ALL", label: "All Indices & Assets" },
-      ...nonAll.map((idx) => ({ value: idx, label: idx })),
+      ...normalized,
     ];
   }, [selectedExchange, availableIndices]);
 

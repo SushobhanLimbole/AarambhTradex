@@ -3,6 +3,7 @@ import "./StockAnalytics.css";
 import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
+import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
 
 export { stripSymbolSuffix };
 
@@ -226,7 +227,7 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
 
   // Metadata loaded from /api/symbols/meta
   const [availableExchanges, setAvailableExchanges] = useState(["NSE", "BSE"]);
-  const [availableIndices, setAvailableIndices] = useState([]);
+  const [availableIndices, setAvailableIndices] = useState(() => buildUnifiedIndexOptions());
 
   // Symbols list loaded dynamically based on exchange & index filter
   const [availableSymbols, setAvailableSymbols] = useState([]);
@@ -267,9 +268,7 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
           if (Array.isArray(res.data.exchanges) && res.data.exchanges.length > 0) {
             setAvailableExchanges(res.data.exchanges);
           }
-          if (Array.isArray(res.data.indices) && res.data.indices.length > 0) {
-            setAvailableIndices(res.data.indices);
-          }
+          setAvailableIndices(buildUnifiedIndexOptions(res.data));
         }
       } catch (err) {
         console.warn("Failed to load symbols meta from API:", err);
@@ -761,7 +760,7 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
 
   const indexOptions = useMemo(() => [
     { value: "ALL", label: "ALL" },
-    ...availableIndices.map((idx) => ({ value: idx, label: idx })),
+    ...availableIndices,
   ], [availableIndices]);
 
   const tickerOptions = useMemo(() => {

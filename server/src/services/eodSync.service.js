@@ -322,19 +322,131 @@ async function bulkUpsertHistoricalCandles(records) {
   await pool.query(query, [records]);
 }
 
+const SESSION_CLOSE_BUFFER_MS = 2 * 60 * 1000; // 2-minute safety buffer past session close
+
+const nyDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+export function getNewYorkParts(ms) {
+  const parts = nyDateTimeFormatter.formatToParts(new Date(ms));
+  const map = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
+  }
+  const dateStr = `${String(map.year).padStart(4, "0")}-${String(map.month).padStart(2, "0")}-${String(map.day).padStart(2, "0")}`;
+  return {
+    year: map.year,
+    month: map.month,
+    day: map.day,
+    hour: map.hour,
+    minute: map.minute,
+    second: map.second,
+    dateStr,
+  };
+}
+
+function addDaysToYmd(ymdStr, deltaDays) {
+  const [y, m, d] = ymdStr.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
+
+/**
+ * Converts a wall-clock time in America/New_York (handles EST/EDT transitions automatically)
+ * to a UTC epoch timestamp in milliseconds.
+ */
+export function nyDateTimeToUtcMs(ymdStr, hour = 17, minute = 0, second = 0) {
+  const [y, m, d] = ymdStr.split("-").map(Number);
+  const targetWallMs = Date.UTC(y, m - 1, d, hour, minute, second);
+  let utcMs = targetWallMs;
+
+  // Two passes converge exact offset across DST boundary transitions
+  for (let i = 0; i < 2; i++) {
+    const ny = getNewYorkParts(utcMs);
+    const actualWallMs = Date.UTC(ny.year, ny.month - 1, ny.day, ny.hour, ny.minute, ny.second);
+    utcMs += targetWallMs - actualWallMs;
+  }
+
+  return utcMs;
+}
+
+/**
+ * Evaluates a raw TradingView daily candle for Crypto (DELTAIN:*.P) or Metals (OANDA:XAUUSD/XAGUSD),
+ * determining its canonical trading dateStr, session close UTC ms, and whether it should be persisted.
+ */
+export function evaluateGlobalCandle(candle, asset, nowMs = Date.now(), bufferMs = SESSION_CLOSE_BUFFER_MS) {
+  if (!candle || !candle.time || candle.close === undefined || candle.close === null) {
+    return { keep: false, reason: "invalid" };
+  }
+
+  const openMs = Number(candle.time) * 1000;
+  if (isNaN(openMs)) {
+    return { keep: false, reason: "invalid" };
+  }
+  const openIso = new Date(openMs).toISOString();
+  const exchangeUpper = String(asset?.exchange || "").toUpperCase();
+
+  if (exchangeUpper === "METALS") {
+    // OANDA daily bars open at 17:00 America/New_York for the next trading day and close at 17:00 NY
+    const nyOpen = getNewYorkParts(openMs);
+    const dateStr = nyOpen.hour >= 12 ? addDaysToYmd(nyOpen.dateStr, 1) : nyOpen.dateStr;
+    const sessionCloseMs = nyDateTimeToUtcMs(dateStr, 17, 0, 0);
+    const closeIso = new Date(sessionCloseMs).toISOString();
+
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (dow === 0 || dow === 6) {
+      return { keep: false, reason: "weekend", dateStr, openIso, closeIso };
+    }
+
+    if (isMetalsMarketHoliday(dateStr).isHoliday) {
+      return { keep: false, reason: "holiday", dateStr, openIso, closeIso };
+    }
+
+    if (sessionCloseMs + bufferMs > nowMs) {
+      return { keep: false, reason: "unclosed", dateStr, openIso, closeIso };
+    }
+
+    return { keep: true, dateStr, openIso, closeIso };
+  }
+
+  // Crypto (DELTAIN:*.P) trades 24/7/365 on 00:00 UTC -> 00:00 UTC daily boundaries
+  const dateStr = new Date(openMs).toISOString().slice(0, 10);
+  const sessionCloseMs = openMs + 24 * 60 * 60 * 1000;
+  const closeIso = new Date(sessionCloseMs).toISOString();
+
+  if (sessionCloseMs + bufferMs > nowMs) {
+    return { keep: false, reason: "unclosed", dateStr, openIso, closeIso };
+  }
+
+  return { keep: true, dateStr, openIso, closeIso };
+}
+
 /**
  * ============================================================================
  * 2. GLOBAL ASSETS EOD INGESTION (TRADINGVIEW CRYPTO & METALS)
  * ============================================================================
- * Fetches latest settled daily candles for DELTAIN:BTCUSD.P, DELTAIN:ETHUSD.P, etc.
+ * Fetches settled (completed) daily candles for DELTAIN Crypto & OANDA Metals.
  */
 export async function syncGlobalEOD(options = {}) {
   const startTime = Date.now();
+  const nowMs = options.nowMs ?? Date.now();
+  const bufferMs = options.bufferMs ?? SESSION_CLOSE_BUFFER_MS;
+  const fetchCandles = options.getCandlesFn || getCandles;
+  const dryRun = Boolean(options.dryRun);
+
   console.log(
-    `[EODSync] [${new Date().toISOString()}] Starting Global Assets EOD sync (TradingView DELTAIN Crypto & Metals)...`
+    `[EODSync] [${new Date(nowMs).toISOString()}] Starting Global Assets EOD sync (TradingView DELTAIN Crypto & OANDA Metals)...`
   );
 
-  const assets = GLOBAL_TARGET_ASSETS;
+  const assets = options.assets || GLOBAL_TARGET_ASSETS;
   const candleBatch = [];
   let syncedCount = 0;
   let failedCount = 0;
@@ -342,50 +454,58 @@ export async function syncGlobalEOD(options = {}) {
   for (const asset of assets) {
     try {
       console.log(`[EODSync] Fetching TradingView data for ${asset.symbol}...`);
-      const rawCandles = await getCandles({
+      const rawCandles = await fetchCandles({
         symbol: asset.symbol,
         timeframe: "D",
         count: 20,
       });
 
+      const fetchedCount = Array.isArray(rawCandles) ? rawCandles.length : 0;
+      let keptCount = 0;
+      let skippedUnclosed = 0;
+      let skippedWeekend = 0;
+      let skippedHoliday = 0;
+
       if (rawCandles && rawCandles.length > 0) {
         for (const c of rawCandles) {
-          if (c && c.time && c.close !== undefined) {
-            const isOanda = asset.symbol.startsWith("OANDA:");
-            const d = new Date((c.time + (isOanda ? 14400 : 0)) * 1000);
-            const dateStr = d.toISOString().slice(0, 10);
-            const dow = d.getUTCDay();
-
-            // Metals market holiday & weekend filter
-            if (asset.exchange === "METALS") {
-              if (dow === 0 || dow === 6) continue;
-              const isHoliday = isIndianMarketHoliday(dateStr).isHoliday || isMetalsMarketHoliday(dateStr).isHoliday;
-              if (isHoliday || (!isOanda && isPhantomOrUnopenedCandle(c))) {
-                continue;
-              }
+          const check = evaluateGlobalCandle(c, asset, nowMs, bufferMs);
+          if (!check.keep) {
+            if (check.reason === "unclosed") {
+              skippedUnclosed++;
+              console.log(
+                `[EODSync] ⏳ Skipped unclosed bar for ${asset.symbol}: date=${check.dateStr}, open=${check.openIso}, close=${check.closeIso}, now=${new Date(nowMs).toISOString()}`
+              );
+            } else if (check.reason === "weekend") {
+              skippedWeekend++;
+            } else if (check.reason === "holiday") {
+              skippedHoliday++;
             }
-
-            const open = Number(Number(c.open).toFixed(4));
-            const high = Number(Number(c.high).toFixed(4));
-            const low = Number(Number(c.low).toFixed(4));
-            const close = Number(Number(c.close).toFixed(4));
-            const adjClose = close;
-            const volume = Number(c.volume ?? 0);
-
-            candleBatch.push([
-              asset.symbol,
-              dateStr,
-              open,
-              high,
-              low,
-              close,
-              adjClose,
-              volume,
-            ]);
+            continue;
           }
+
+          const open = Number(Number(c.open).toFixed(4));
+          const high = Number(Number(c.high).toFixed(4));
+          const low = Number(Number(c.low).toFixed(4));
+          const close = Number(Number(c.close).toFixed(4));
+          const adjClose = close;
+          const volume = Number(c.volume ?? 0);
+
+          candleBatch.push([
+            asset.symbol,
+            check.dateStr,
+            open,
+            high,
+            low,
+            close,
+            adjClose,
+            volume,
+          ]);
+          keptCount++;
         }
         syncedCount++;
-        console.log(`[EODSync] ✓ Successfully retrieved ${rawCandles.length} candles for ${asset.symbol}`);
+        console.log(
+          `[EODSync] ✓ ${asset.symbol}: fetched=${fetchedCount}, kept=${keptCount}, skippedUnclosed=${skippedUnclosed}, skippedWeekend=${skippedWeekend}, skippedHoliday=${skippedHoliday}`
+        );
       }
     } catch (err) {
       failedCount++;
@@ -396,11 +516,13 @@ export async function syncGlobalEOD(options = {}) {
     }
 
     // Small delay between symbol requests
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!options.skipDelay) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   }
 
   // Bulk Upsert into global_assets
-  if (candleBatch.length > 0) {
+  if (candleBatch.length > 0 && !dryRun) {
     await bulkUpsertGlobalAssets(candleBatch);
   }
 
@@ -414,6 +536,7 @@ export async function syncGlobalEOD(options = {}) {
     syncedCount,
     failedCount,
     recordsInserted: candleBatch.length,
+    candleBatch,
     durationMs,
   };
 }
