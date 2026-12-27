@@ -1,6 +1,6 @@
 import pool from "../config/mysql.js";
 import { StockDataModel } from "../models/stockData.model.js";
-import { getFilteredSymbols, resolveMarketTable } from "../utils/marketFilter.js";
+import { getFilteredSymbols, resolveMarketTable, resolveLatestTradingDate } from "../utils/marketFilter.js";
 
 /**
  * TOP AND BOTTOM EXTREME ZONE (AB TOP & BOTTOM EXTREME ZONE) Report Controller
@@ -217,18 +217,15 @@ export const getAbTopBottomReport = async (req, res, next) => {
 
     const tableName = resolveMarketTable(exchange, indice);
 
-    // 1. Resolve date ceiling
-    let targetDate = actionDate;
-    if (!targetDate) {
-      const [maxRes] = await pool.query(`SELECT MAX(\`date\`) as maxDate FROM \`${tableName}\``);
-      targetDate = maxRes[0]?.maxDate;
-    }
-    const targetDateStr = targetDate ? (typeof targetDate === "string" ? targetDate.slice(0, 10) : new Date(targetDate).toISOString().slice(0, 10)) : null;
-
-    // 2. Fetch distinct symbols matching exchange & index
+    // 1. Fetch distinct symbols matching exchange & index first
     const symbolRows = await getFilteredSymbols({ exchange, indice });
 
     if (!symbolRows || symbolRows.length === 0) {
+      const emptyDateStr = actionDate
+        ? typeof actionDate === "string"
+          ? actionDate.slice(0, 10)
+          : new Date(actionDate).toISOString().slice(0, 10)
+        : null;
       return res.status(200).json({
         success: true,
         summary: {
@@ -236,14 +233,21 @@ export const getAbTopBottomReport = async (req, res, next) => {
           closingBelowAbBottom: 0,
           totalScanned: 0,
         },
-        actionDate: formatDateOutput(targetDateStr),
-        rawActionDate: targetDateStr,
+        actionDate: formatDateOutput(emptyDateStr),
+        rawActionDate: emptyDateStr,
         timeframe,
         data: [],
       });
     }
 
     const matchedSymbols = symbolRows.map((r) => r.symbol);
+
+    // 2. Resolve date ceiling scoped to matched symbols
+    const targetDateStr = actionDate
+      ? typeof actionDate === "string"
+        ? actionDate.slice(0, 10)
+        : new Date(actionDate).toISOString().slice(0, 10)
+      : await resolveLatestTradingDate(tableName, matchedSymbols);
     const symbolExchangeMap = new Map();
     symbolRows.forEach((r) => {
       symbolExchangeMap.set(r.symbol, r.exchange || exchange || "NSE");

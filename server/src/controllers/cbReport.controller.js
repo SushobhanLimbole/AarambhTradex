@@ -1,6 +1,6 @@
 import pool from "../config/mysql.js";
 import { StockDataModel } from "../models/stockData.model.js";
-import { getFilteredSymbols, resolveMarketTable } from "../utils/marketFilter.js";
+import { getFilteredSymbols, resolveMarketTable, resolveLatestTradingDate } from "../utils/marketFilter.js";
 
 /**
  * CB (CLOSING BREAKOUT) & CB WITH STATUS CONTROLLER
@@ -329,49 +329,26 @@ export const getCbReport = async (req, res, next) => {
 
     const tableName = resolveMarketTable(exchange, indice);
 
-    // 1. Resolve date ceiling with fast cached lookup
+    // 1. Fetch distinct symbols matching exchange & index first
+    const symbolRows = await getFilteredSymbols({ exchange, indice });
+    const matchedSymbols = (symbolRows || []).map((r) => r.symbol);
+
+    // 2. Resolve date ceiling scoped to matched symbols (prevents cross-table/outlier date skew)
     let targetDateStr = null;
     if (actionDate) {
       targetDateStr = typeof actionDate === "string" ? actionDate.slice(0, 10) : new Date(actionDate).toISOString().slice(0, 10);
     } else {
-      const now = Date.now();
-      if (cachedMaxDate && (now - cachedMaxDate.time < MAX_DATE_CACHE_TTL_MS)) {
-        targetDateStr = cachedMaxDate.date;
-      } else {
-        // Fast index lookup on high-liquidity stock
-        try {
-          const [r] = await pool.query(
-            `SELECT \`date\` FROM \`${tableName}\` WHERE \`symbol\` = 'RELIANCE' ORDER BY \`date\` DESC LIMIT 1`
-          );
-          if (r && r.length > 0 && r[0].date) {
-            targetDateStr = typeof r[0].date === "string" ? r[0].date.slice(0, 10) : new Date(r[0].date).toISOString().slice(0, 10);
-          }
-        } catch (_) {}
-
-        if (!targetDateStr) {
-          const [maxRes] = await pool.query(`SELECT MAX(\`date\`) as maxDate FROM \`${tableName}\``);
-          targetDateStr = maxRes[0]?.maxDate
-            ? (typeof maxRes[0].maxDate === "string" ? maxRes[0].maxDate.slice(0, 10) : new Date(maxRes[0].maxDate).toISOString().slice(0, 10))
-            : null;
-        }
-
-        if (targetDateStr) {
-          cachedMaxDate = { date: targetDateStr, time: now };
-        }
-      }
+      targetDateStr = await resolveLatestTradingDate(tableName, matchedSymbols);
     }
 
-    // 2. Check response cache
+    // 3. Check response cache
     const cacheKey = `${exchange}_${indice}_${timeframe}_${targetDateStr || 'latest'}_${filterType}_${limit}`;
     const cachedEntry = responseCache.get(cacheKey);
     if (cachedEntry && (Date.now() - cachedEntry.timestamp < CACHE_TTL_MS)) {
       return res.status(200).json(cachedEntry.payload);
     }
 
-    // 3. Fetch distinct symbols matching exchange & index
-    const symbolRows = await getFilteredSymbols({ exchange, indice });
-
-    if (!symbolRows || symbolRows.length === 0) {
+    if (matchedSymbols.length === 0) {
       const emptyPayload = {
         success: true,
         summary: {
@@ -389,8 +366,6 @@ export const getCbReport = async (req, res, next) => {
       };
       return res.status(200).json(emptyPayload);
     }
-
-    const matchedSymbols = symbolRows.map((r) => r.symbol);
 
     // 4. Query historical records with optimized timeframe window
     // Daily needs ~60-90 days, Weekly ~210 days, Monthly ~450 days, else 730 days
@@ -415,7 +390,7 @@ export const getCbReport = async (req, res, next) => {
     let symCondition = "";
     const queryParams = [];
 
-    if (indice && String(indice).toUpperCase() !== "ALL" && matchedSymbols.length <= 500) {
+    if (matchedSymbols.length < 1500) {
       const placeholders = matchedSymbols.map(() => "?").join(",");
       symCondition = `\`symbol\` IN (${placeholders}) AND `;
       queryParams.push(...matchedSymbols);

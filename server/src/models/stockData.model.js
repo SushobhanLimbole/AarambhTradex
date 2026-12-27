@@ -57,7 +57,11 @@ export function isGlobalAsset(symbol, exchange) {
   return false;
 }
 
-export function resolveTableName(exchange, symbol, defaultTable = DEFAULT_TABLE_NAME) {
+export function resolveTableName(exchange, symbol, defaultTable = DEFAULT_TABLE_NAME, indice = null) {
+  if (indice) {
+    const ind = String(indice).trim().toLowerCase();
+    if (ind === "crypto" || ind === "metals" || ind === "commodity") return "global_assets";
+  }
   if (exchange) {
     const ex = String(exchange).toUpperCase();
     if (ex === "CRYPTO" || ex === "METALS" || ex === "COMMODITY" || ex === "MCX") return "global_assets";
@@ -262,7 +266,7 @@ export class StockDataModel {
    * @param {Object} options - { symbols, exchange, indice, startDate, endDate, limit, offset, order }
    */
   static async findAll(options = {}, tableName = this.tableName) {
-    const effectiveTable = tableName === this.tableName ? resolveTableName(options.exchange, null, tableName) : tableName;
+    const effectiveTable = tableName === this.tableName ? resolveTableName(options.exchange, null, tableName, options.indice) : tableName;
     const {
       symbols,
       exchange,
@@ -437,7 +441,7 @@ export class StockDataModel {
    * @returns {Promise<Array<Object>>} Aggregated OHLCV candle records across stocks
    */
   static async findAllByTimeframe(timeframe = "Daily", options = {}, tableName = this.tableName) {
-    const effectiveTable = tableName === this.tableName ? resolveTableName(options.exchange, null, tableName) : tableName;
+    const effectiveTable = tableName === this.tableName ? resolveTableName(options.exchange, null, tableName, options.indice) : tableName;
     const { symbols, exchange, indice, startDate, endDate, limit = 1000, order = "DESC" } = options;
     const tf = String(timeframe).trim();
     const isAll = this.isLimitAll(limit);
@@ -545,7 +549,7 @@ export class StockDataModel {
    * @param {Object} options - { date, exchange, indice }
    */
   static async getLatestAllSymbols(timeframe = "Daily", options = {}, tableName = this.tableName) {
-    const effectiveTable = tableName === this.tableName ? resolveTableName(options.exchange, null, tableName) : tableName;
+    const effectiveTable = tableName === this.tableName ? resolveTableName(options.exchange, null, tableName, options.indice) : tableName;
     const { date } = options;
 
     if (String(timeframe).toLowerCase() === "daily") {

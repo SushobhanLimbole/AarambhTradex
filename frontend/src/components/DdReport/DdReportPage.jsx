@@ -5,7 +5,7 @@ import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { getConditionalActionDate } from "../../utils/dateUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 export default function DdReportPage({ onOpenStrategy, onOpenPointer, onBack }) {
   const [exchange, setExchange] = useState("NSE");
@@ -291,7 +291,11 @@ export default function DdReportPage({ onOpenStrategy, onOpenPointer, onBack }) 
           <select
             className="dd-select"
             value={exchange}
-            onChange={(e) => setExchange(e.target.value)}
+            onChange={(e) => {
+              const nextEx = e.target.value;
+              setExchange(nextEx);
+              setIndexVal((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+            }}
           >
             <option value="ALL">ALL</option>
             {availableExchanges.map((ex) => (
@@ -308,7 +312,11 @@ export default function DdReportPage({ onOpenStrategy, onOpenPointer, onBack }) 
           <select
             className="dd-select"
             value={indexVal}
-            onChange={(e) => setIndexVal(e.target.value)}
+            onChange={(e) => {
+              const nextIdx = e.target.value;
+              setIndexVal(nextIdx);
+              setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, availableExchanges));
+            }}
           >
             {indexOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>

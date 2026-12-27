@@ -3,7 +3,7 @@ import "./StockAnalytics.css";
 import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 export { stripSymbolSuffix };
 
@@ -819,7 +819,11 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
           <SearchableSelect
             options={exchangeOptions}
             value={exchange}
-            onChange={(e) => setExchange(e.target.value)}
+            onChange={(e) => {
+              const nextEx = e.target.value;
+              setExchange(nextEx);
+              setIndexVal((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+            }}
           />
         </div>
 
@@ -829,7 +833,11 @@ export default function StockAnalytics({ onOpenPointer, onOpenStrategy, selected
           <SearchableSelect
             options={indexOptions}
             value={indexVal}
-            onChange={(e) => setIndexVal(e.target.value)}
+            onChange={(e) => {
+              const nextIdx = e.target.value;
+              setIndexVal(nextIdx);
+              setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, availableExchanges));
+            }}
           />
         </div>
 

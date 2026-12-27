@@ -3,7 +3,7 @@ import "./SymbolsPage.css";
 import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import SearchableSelect from "../Common/SearchableSelect.jsx";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 export default function SymbolsPage({ onSelectSymbol }) {
   // Filter States
@@ -235,7 +235,11 @@ export default function SymbolsPage({ onSelectSymbol }) {
             <SearchableSelect
               options={exchangeOptions}
               value={exchange}
-              onChange={(e) => setExchange(e.target.value)}
+              onChange={(e) => {
+                const nextEx = e.target.value;
+                setExchange(nextEx);
+                setIndice((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+              }}
               compact
               style={{ minWidth: 150 }}
             />
@@ -247,7 +251,11 @@ export default function SymbolsPage({ onSelectSymbol }) {
             <SearchableSelect
               options={indiceOptions}
               value={indice}
-              onChange={(e) => setIndice(e.target.value)}
+              onChange={(e) => {
+                const nextIdx = e.target.value;
+                setIndice(nextIdx);
+                setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, meta.exchanges));
+              }}
               compact
               style={{ minWidth: 220 }}
             />

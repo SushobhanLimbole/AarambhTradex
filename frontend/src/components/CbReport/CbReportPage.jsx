@@ -5,7 +5,7 @@ import stockService from "../../services/stockService.js";
 import { stripSymbolSuffix } from "../../utils/symbolUtils.js";
 import { openStockAnalyticsInNewTab } from "../../utils/navigationUtils.js";
 import { getConditionalActionDate } from "../../utils/dateUtils.js";
-import { buildUnifiedIndexOptions } from "../../utils/indexOptions.js";
+import { buildUnifiedIndexOptions, resolveExchangeForIndex, resolveIndexForExchange } from "../../utils/indexOptions.js";
 
 const TIMEFRAMES = ["Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "5-Yearly"];
 
@@ -216,7 +216,11 @@ export default function CbReportPage({ onOpenStrategy, onOpenPointer, onOpenStoc
           <select
             className="cb-select"
             value={exchange}
-            onChange={(e) => setExchange(e.target.value)}
+            onChange={(e) => {
+              const nextEx = e.target.value;
+              setExchange(nextEx);
+              setIndexVal((prevIdx) => resolveIndexForExchange(nextEx, prevIdx));
+            }}
           >
             <option value="ALL">ALL</option>
             {availableExchanges.map((ex) => (
@@ -233,7 +237,11 @@ export default function CbReportPage({ onOpenStrategy, onOpenPointer, onOpenStoc
           <select
             className="cb-select"
             value={indexVal}
-            onChange={(e) => setIndexVal(e.target.value)}
+            onChange={(e) => {
+              const nextIdx = e.target.value;
+              setIndexVal(nextIdx);
+              setExchange((prevEx) => resolveExchangeForIndex(nextIdx, prevEx, availableExchanges));
+            }}
           >
             {indexOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -305,23 +313,32 @@ export default function CbReportPage({ onOpenStrategy, onOpenPointer, onOpenStoc
               <button
                 type="button"
                 className="cb-quick-filter-btn"
-                onClick={() => setIndexVal("NIFTY 50")}
+                onClick={() => {
+                  setIndexVal("Nifty 50");
+                  setExchange((prevEx) => resolveExchangeForIndex("Nifty 50", prevEx, availableExchanges));
+                }}
               >
-                NIFTY 50 (50 stocks)
+                NIFTY 50 (51 stocks)
               </button>
               <button
                 type="button"
                 className="cb-quick-filter-btn"
-                onClick={() => setIndexVal("F&O")}
+                onClick={() => {
+                  setIndexVal("F&O");
+                  setExchange((prevEx) => resolveExchangeForIndex("F&O", prevEx, availableExchanges));
+                }}
               >
-                F&amp;O (210 stocks)
+                F&amp;O (218 stocks)
               </button>
               <button
                 type="button"
                 className="cb-quick-filter-btn"
-                onClick={() => setIndexVal("TOP 500")}
+                onClick={() => {
+                  setIndexVal("Nifty 500");
+                  setExchange((prevEx) => resolveExchangeForIndex("Nifty 500", prevEx, availableExchanges));
+                }}
               >
-                TOP 500
+                NIFTY 500
               </button>
             </div>
           )}
@@ -435,7 +452,10 @@ export default function CbReportPage({ onOpenStrategy, onOpenPointer, onOpenStoc
                           type="button"
                           className="cb-back-btn"
                           style={{ margin: 0, padding: "0 14px", height: "36px" }}
-                          onClick={() => setIndexVal("NIFTY 50")}
+                          onClick={() => {
+                            setIndexVal("Nifty 50");
+                            setExchange((prevEx) => resolveExchangeForIndex("Nifty 50", prevEx, availableExchanges));
+                          }}
                         >
                           Scan NIFTY 50
                         </button>
@@ -443,9 +463,12 @@ export default function CbReportPage({ onOpenStrategy, onOpenPointer, onOpenStoc
                           type="button"
                           className="cb-back-btn"
                           style={{ margin: 0, padding: "0 14px", height: "36px" }}
-                          onClick={() => setIndexVal("F&O")}
+                          onClick={() => {
+                            setIndexVal("F&O");
+                            setExchange((prevEx) => resolveExchangeForIndex("F&O", prevEx, availableExchanges));
+                          }}
                         >
-                          Scan F&amp;O (210)
+                          Scan F&amp;O (218)
                         </button>
                       </div>
                     </div>

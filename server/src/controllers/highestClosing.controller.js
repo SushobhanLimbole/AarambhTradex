@@ -1,5 +1,5 @@
 import pool from "../config/mysql.js";
-import { getFilteredSymbols, resolveMarketTable } from "../utils/marketFilter.js";
+import { getFilteredSymbols, resolveMarketTable, resolveLatestTradingDate } from "../utils/marketFilter.js";
 
 /**
  * HIGHEST CLOSING INSTITUTIONAL REPORT CONTROLLER
@@ -74,24 +74,23 @@ export const getHighestClosingReport = async (req, res, next) => {
 
     const tableName = resolveMarketTable(exchange, indice);
 
-    // 1. Resolve target date
-    let targetDate = actionDate;
-    if (!targetDate) {
-      const [maxRes] = await pool.query(`SELECT MAX(\`date\`) as maxDate FROM \`${tableName}\``);
-      targetDate = maxRes[0]?.maxDate;
-    }
-    const targetDateStr = targetDate
-      ? typeof targetDate === "string"
-        ? targetDate.slice(0, 10)
-        : new Date(targetDate).toISOString().slice(0, 10)
-      : null;
+    // 1. Fetch symbols matching exchange & indice first so date resolution stays index-scoped
+    const symbolRows = await getFilteredSymbols({ exchange, indice });
+    const matchedSymbols = (symbolRows || []).map((r) => r.symbol);
 
-    if (!targetDateStr) {
+    // 2. Resolve target date
+    const targetDateStr = actionDate
+      ? typeof actionDate === "string"
+        ? actionDate.slice(0, 10)
+        : new Date(actionDate).toISOString().slice(0, 10)
+      : await resolveLatestTradingDate(tableName, matchedSymbols);
+
+    if (!targetDateStr || matchedSymbols.length === 0) {
       return res.status(200).json({
         success: true,
         summary: { athCount: 0, atlCount: 0, cyathCount: 0, cyatlCount: 0, totalQualified: 0, totalScanned: 0 },
-        actionDate: "—",
-        rawActionDate: "",
+        actionDate: targetDateStr ? formatDateOutput(targetDateStr) : "—",
+        rawActionDate: targetDateStr || "",
         timeframe: "Daily",
         count: 0,
         data: [],
@@ -110,21 +109,6 @@ export const getHighestClosingReport = async (req, res, next) => {
       baseSummary = cachedEntry.summary;
       totalScanned = cachedEntry.totalScanned;
     } else {
-      // 2. Fetch symbols matching exchange & indice
-      const symbolRows = await getFilteredSymbols({ exchange, indice });
-      if (!symbolRows || symbolRows.length === 0) {
-        return res.status(200).json({
-          success: true,
-          summary: { athCount: 0, atlCount: 0, cyathCount: 0, cyatlCount: 0, totalQualified: 0, totalScanned: 0 },
-          actionDate: formatDateOutput(targetDateStr),
-          rawActionDate: targetDateStr,
-          timeframe: "Daily",
-          count: 0,
-          data: [],
-        });
-      }
-
-      const matchedSymbols = symbolRows.map((r) => r.symbol);
       const matchedSet = new Set(matchedSymbols);
       totalScanned = matchedSymbols.length;
 

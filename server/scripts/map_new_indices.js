@@ -16,6 +16,7 @@ if (fs.existsSync(envPath)) {
 }
 
 const { default: pool } = await import("../src/config/mysql.js");
+const { GLOBAL_TARGET_ASSETS } = await import("../src/services/eodSync.service.js");
 
 const EXCEL_PATH = path.resolve(__dirname, "../../new_indices.xlsx");
 const MISSING_CSV_PATH = path.resolve(__dirname, "../../missing.csv");
@@ -187,6 +188,40 @@ async function mapNewIndices() {
     indexIdMap.set(targetIndexName, idxId);
     console.log(`✓ Index ensured: "${targetIndexName}" (index_id=${idxId})`);
   }
+
+  // Ensure Crypto & Metals indices, symbols, and constituents (matches GLOBAL_TARGET_ASSETS)
+  const cryptoIndexId = await ensureIndex("Crypto");
+  const metalsIndexId = await ensureIndex("Metals");
+  indexIdMap.set("Crypto", cryptoIndexId);
+  indexIdMap.set("Metals", metalsIndexId);
+
+  await pool.query(
+    `DELETE ic FROM index_constituents ic
+     JOIN indices i ON ic.index_id = i.index_id
+     WHERE LOWER(i.index_name) = 'metals' AND ic.symbol LIKE 'DELTAIN:%'`
+  );
+
+  let globalMappedCount = 0;
+  for (const asset of GLOBAL_TARGET_ASSETS) {
+    await pool.query(
+      `INSERT INTO \`symbols\` (symbol, company_name, exchange)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         company_name = COALESCE(NULLIF(VALUES(company_name), ''), company_name),
+         exchange = VALUES(exchange)`,
+      [asset.symbol, asset.name || asset.symbol, asset.exchange]
+    );
+    const targetGlobalIdxId =
+      String(asset.indice).toLowerCase() === "metals" ? metalsIndexId : cryptoIndexId;
+    const [res] = await pool.query(
+      `INSERT IGNORE INTO index_constituents (symbol, index_id) VALUES (?, ?)`,
+      [asset.symbol, targetGlobalIdxId]
+    );
+    globalMappedCount += res.affectedRows || 0;
+  }
+  console.log(
+    `✓ Global indices ensured: "Crypto" (index_id=${cryptoIndexId}), "Metals" (index_id=${metalsIndexId}), newly mapped=${globalMappedCount}`
+  );
 
   // Copy any existing COMMODITY-IND constituents to Commodity, then remove COMMODITY-IND & DOLLAR if present
   const commodityIndexIdPre = indexIdMap.get("Commodity");
