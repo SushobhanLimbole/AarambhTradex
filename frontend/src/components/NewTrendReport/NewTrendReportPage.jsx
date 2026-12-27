@@ -255,8 +255,19 @@ export default function NewTrendReportPage({
     return list;
   }, [reportData, searchQuery, sortBy, sortOrder]);
 
-  // Navigation handler to route directly to Data Summary page on a new tab with date highlighting
+  // Navigation handler when clicking stock ticker: opens StockAnalytics in the selected header timeframe
   const handleStockClick = (row) => {
+    openStockAnalyticsInNewTab({
+      symbol: row.symbol,
+      exchange: row.exchange || exchange || "NSE",
+      indice: indexVal || "ALL",
+      timeframe: timeframe || "Daily",
+      highlightDate: row.rawTrendDate || row.rawDate || row.date || row.trendDate || actionDate,
+    });
+  };
+
+  // Navigation handler when clicking pointer type badge: opens StockAnalytics in the pointer column's timeframe
+  const handlePointerClick = (row) => {
     const targetTf = row.pointerTimeframe || getPointerTimeframe(timeframe);
     const targetHighlightDate =
       row.rawPointerDate ||
@@ -487,7 +498,7 @@ export default function NewTrendReportPage({
                         <span
                           className="ticker-pill-link"
                           onClick={() => handleStockClick(row)}
-                          title={`Click to open ${cleanSym} Data Summary & Analytics`}
+                          title={`Click to open ${cleanSym} in ${timeframe} timeframe`}
                         >
                           {cleanSym}
                         </span>
@@ -507,7 +518,11 @@ export default function NewTrendReportPage({
                       <td className="td-pointer">
                         {pointerText && pointerText !== "—" ? (
                           <div className="pointer-cell-group">
-                            <span className={`monthly-pointer-badge ${pointerBadgeClass}`}>
+                            <span
+                              className={`monthly-pointer-badge clickable-pointer ${pointerBadgeClass}`}
+                              onClick={() => handlePointerClick(row)}
+                              title={`Click to open ${cleanSym} in ${row.pointerTimeframe || getPointerTimeframe(timeframe)} timeframe`}
+                            >
                               {pointerText}
                             </span>
                             {/* {pointerDateText && pointerDateText !== "—" && (
